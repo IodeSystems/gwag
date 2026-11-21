@@ -107,6 +107,9 @@ func (v adminView) service(info *serviceInfo) {
 	info.Depends = v.depends(info.Depends)
 	info.Subscribes = []subscriptionInfo{}
 	info.RejectedJoins = nil
+	if q := info.Quarantine; q != nil {
+		info.Quarantine = &quarantineInfo{SinceUnixMs: q.SinceUnixMs}
+	}
 	for i := range info.Drains {
 		info.Drains[i].Addr = ""
 		info.Drains[i].Reasons = []string{}

@@ -80,6 +80,9 @@ func (g *Gateway) rebuildGRPCIngressLocked() error {
 	// slots map directly made the owner random per rebuild.
 	keys := make([]poolKey, 0, len(g.slots))
 	for k := range g.slots {
+		if g.isQuarantinedLocked(k) {
+			continue // not in the schema (schema_quarantine.go)
+		}
 		keys = append(keys, k)
 	}
 	sort.Slice(keys, func(i, j int) bool {

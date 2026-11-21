@@ -309,6 +309,7 @@ func (g *Gateway) evictSlotLocked(s *slot) {
 	s.internalProto = nil
 	s.ir = nil
 	g.markNamesDirtyLocked(s.key.namespace)
+	g.markSlotChangedLocked(s.key)
 }
 
 // releaseSlotLocked drops the slot index entry. Called by per-kind
@@ -323,6 +324,8 @@ func (g *Gateway) evictSlotLocked(s *slot) {
 func (g *Gateway) releaseSlotLocked(key poolKey) {
 	delete(g.slots, key)
 	g.markNamesDirtyLocked(key.namespace)
+	g.markSlotChangedLocked(key)
+	delete(g.quarantined, key)
 	delete(g.rejectedJoins, key)
 }
 
@@ -492,6 +495,7 @@ func (g *Gateway) bakeSlotIRLocked(s *slot) {
 	s.ir = raw
 	if g.slots[s.key] == s {
 		g.markNamesDirtyLocked(s.key.namespace)
+		g.markSlotChangedLocked(s.key)
 	}
 }
 

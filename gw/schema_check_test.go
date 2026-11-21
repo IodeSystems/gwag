@@ -268,8 +268,9 @@ func (checkConn) NewStream(context.Context, *grpc.StreamDesc, string, ...grpc.Ca
 
 // A full build that fails after the check let a slot in (here the
 // slot is put in place directly, as a clash the check cannot see
-// would leave it) keeps the last good schema live, and logs and
-// counts the error once, not on every rebuild.
+// would leave it) quarantines that slot: the others keep serving, the
+// build error is logged and counted once, and the rebuild that
+// quarantined it returns the error. Releasing the slot clears it.
 func TestSchemaCheck_FullBuildFailureKeepsSchema(t *testing.T) {
 	gw := metricsGateway(t)
 	if err := gw.AddProtoBytes("col.proto", []byte(checkGoodProto), To(checkConn{}), As("col")); err != nil {
@@ -286,18 +287,24 @@ func TestSchemaCheck_FullBuildFailureKeepsSchema(t *testing.T) {
 	gw.slots[bad] = s
 	gw.bakeSlotIRLocked(s)
 	errs := []error{gw.assembleLocked(), gw.assembleLocked()}
+	_, quar := gw.quarantined[bad]
 	gw.mu.Unlock()
-	for _, err := range errs {
-		if err == nil {
-			t.Fatal("full build with a clashing slot succeeded")
-		}
+	if errs[0] == nil || !strings.Contains(errs[0].Error(), "colb/v1") {
+		t.Fatalf("first rebuild: err = %v, want colb/v1 quarantined", errs[0])
+	}
+	if errs[1] != nil {
+		t.Fatalf("second rebuild (colb unchanged): err = %v", errs[1])
+	}
+	if !quar {
+		t.Fatal("colb/v1 not quarantined")
 	}
 	if got, want := checkQuery(t, gw, `{ col { get { a } } }`), `{"data":{"col":{"get":{"a":""}}}}`; got != want {
 		t.Fatalf("query after a failed build: %s, want %s", got, want)
 	}
 	body := scrapeBody(t, gw)
 	wantSeries(t, body, mp+`schema_build_failures_total`, "1")
-	wantSeries(t, body, mp+`schema_rebuilds_total{result="error"}`, "2")
+	wantSeries(t, body, mp+`schema_rebuilds_total{result="error"}`, "1")
+	wantSeries(t, body, mp+`quarantined_services{kind="proto"}`, "1")
 
 	// With the slot gone the next build succeeds and serves both.
 	gw.mu.Lock()
@@ -310,10 +317,10 @@ func TestSchemaCheck_FullBuildFailureKeepsSchema(t *testing.T) {
 		t.Fatalf("query: %s, want %s", got, want)
 	}
 	gw.mu.Lock()
-	last := gw.lastBuildErr
+	last, nq := gw.lastBuildErr, len(gw.quarantined)
 	gw.mu.Unlock()
-	if last != "" {
-		t.Fatalf("lastBuildErr = %q after a good build", last)
+	if last != "" || nq != 0 {
+		t.Fatalf("lastBuildErr = %q, quarantined = %d after a good build", last, nq)
 	}
 }
 

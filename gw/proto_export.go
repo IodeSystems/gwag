@@ -172,9 +172,14 @@ type serviceSelector struct {
 // with an empty filter (= everything).
 type schemaFilter struct {
 	selectors []serviceSelector
+	// exclude leaves these slots out (quarantined ones, build
+	// attempts in schema_quarantine.go).
+	exclude map[poolKey]bool
 }
 
-func (f schemaFilter) matchPool(k poolKey) bool { return matchSelectors(k, f.selectors) }
+func (f schemaFilter) matchPool(k poolKey) bool {
+	return !f.exclude[k] && matchSelectors(k, f.selectors)
+}
 
 func parseProtoSelectors(raw string) ([]serviceSelector, error) {
 	raw = strings.TrimSpace(raw)

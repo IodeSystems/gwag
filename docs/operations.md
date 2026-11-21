@@ -132,6 +132,61 @@ entry's delete marker, so routing has no gap.
 `/api/admin/peers` drops a dead peer when its peers entry expires
 (30 s TTL); the drain status's live-peer set follows the same delete.
 
+## Schema quarantine
+
+A registration is checked before it is accepted: its namespace is
+rendered alone and its GraphQL names are compared with the names the
+other namespaces render. A clash between namespaces that the check
+cannot see still fails the full schema build. One example: a
+downstream GraphQL service in namespace `gq` declares `scalar Cents`
+(rendered `gq_Cents`), and an OpenAPI service elsewhere names its
+`x-gwag-scalar` `gq_Cents`.
+
+When the full build fails, the node:
+
+1. Builds without the candidates: the slots created, swapped or
+   released since the last good build, plus the slots already
+   quarantined. If that fails too, the last good schema stays and
+   nothing is quarantined.
+2. Adds the candidates back in sorted `(namespace, version)` order.
+   Each one that does not build with the ones kept before it is
+   quarantined.
+
+A quarantined slot stays registered: it is in `/admin/services` with
+`quarantine.reason` (the build error) and `quarantine.sinceUnixMs`, in
+the registry KV, and in `registered_services`. It is not in the
+GraphQL schema, the HTTP or gRPC ingress, or the pub/sub channel
+index. The node logs it once with the build error, logs again when
+it comes back, and reports it in `quarantined_services{kind}`.
+
+- The registration that caused the failure gets the error.
+  `AddProto*` / `AddOpenAPI*` / `AddGraphQL` / `AddMCP` return it, and
+  the slot stays quarantined. A standalone control plane `Register`
+  fails and is rolled back, so the slot leaves.
+- Quarantined slots are candidates on every rebuild. One comes back
+  when the slot it clashed with leaves, or when it is swapped for a
+  schema that builds. While a slot is quarantined, each rebuild costs
+  a few extra builds.
+- Deregistering a quarantined slot clears it.
+- Stable still points at a quarantined `vN` that advanced it, so the
+  namespace has no `stable` field until that slot builds or stable is
+  retracted (admin op `retractStable`).
+- In a cluster, quarantine is per-node state; nothing is written to
+  the KV. Every reconciler applies registry events one at a time in
+  KV order and rebuilds after each, so running nodes quarantine the
+  same slot. A node that starts later replays the registry in the
+  order of each key's last write (heartbeats rewrite keys), so with
+  two clashing slots it can keep the other one. Remove one of the
+  two to resolve it.
+
+Two services that declare the same scalar name share one GraphQL
+scalar. gwag does not reconcile their formats. An `x-gwag-scalar`
+scalar converts input (a decimal string becomes a number before the
+upstream call); output on the OpenAPI, downstream-GraphQL and proto
+dispatchers is the upstream's bytes as sent, so `"12"` from one
+service and `12` from another both reach the client unchanged. A
+downstream GraphQL custom scalar passes input and output through.
+
 ## Cluster KV replicas
 
 The cluster keeps its state in JetStream KV buckets (peers, registry,
@@ -403,9 +458,10 @@ See [`quota.md`](./quota.md). Default sink only.
 |---|---|---|---|
 | `schema_rebuilds_total` | counter | `result` | Gateway-wide schema rebuilds, `ok` or `error`. Default sink only. |
 | `schema_rebuild_duration_seconds` | histogram | none | Duration of those rebuilds. Default sink only. |
-| `schema_build_failures_total` | counter | none | Full schema builds that failed after the registration check let the registration in (a clash the check cannot see). Counted once per distinct error; the node logs it once and keeps serving the last schema that built. Default sink only. |
+| `schema_build_failures_total` | counter | none | Full schema builds that failed after the registration check let the registration in (a clash the check cannot see). Counted once per distinct error. The node then quarantines the slot that causes it, or keeps serving the last schema that built if the build fails without the changed slots too. See [Schema quarantine](#schema-quarantine). Default sink only. |
 | `registrations_total` | counter | `kind`, `outcome` | Registrations seen by this node. `kind`: `proto`, `openapi`, `graphql`, `mcp`, `internalproto`. `outcome`: `created`, `joined` (another replica of an identical schema), `swapped` (`unstable` slot replaced), `rejected`. Includes the gateway's own pub/sub slot at boot. Default sink only. |
 | `registered_services` | gauge | `kind` | Registered services on this node, internal slots excluded (scrape time). Default sink only. |
+| `quarantined_services` | gauge | `kind` | Registered services on this node left out of the schema because they do not build with the others (scrape time). Also counted in `registered_services`. See [Schema quarantine](#schema-quarantine). Default sink only. |
 | `cluster_peers` | gauge | none | This node plus the distinct remote cluster nodes it has a live NATS route to; 0 when not clustered (scrape time). A killed peer drops within seconds; a restarted node (new node id) replaces its old id. Read from NATS route state, not the peers KV bucket, so `/api/admin/peers` can still list a dead peer for up to its 30s TTL after the gauge drops. Default sink only. |
 | `cluster_feature_level` | gauge | `kind` | Cluster nodes only. `kind=active`: the cluster's feature level as this node last read it; `min`, `max`: the levels this binary can run at. See [`cluster.md`](./cluster.md#feature-levels). Default sink only. |
 | `build_info` | gauge | `version`, `go_version` | Always 1. `version` is the module version from the build, `devel` when unknown. Default sink only. |

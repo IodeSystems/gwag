@@ -157,6 +157,7 @@ func (g *Gateway) AdminHumaRouter() (*http.ServeMux, []byte, error) {
 		// the proto wire shape so we can surface them without proto
 		// regen. Lookups by (namespace, version).
 		rej := cp.gw.rejectedJoinsSnapshot()
+		quar := cp.gw.quarantineSnapshot()
 		view := g.adminViewFor(ctx, resp)
 		out := &servicesOut{}
 		out.Body.Environment = resp.GetEnvironment()
@@ -189,6 +190,9 @@ func (g *Gateway) AdminHumaRouter() (*http.ServeMux, []byte, error) {
 					CurrentMaxConcurrency:            r.CurrentMaxConcurrency,
 					CurrentMaxConcurrencyPerInstance: r.CurrentMaxConcurrencyPerInstance,
 				}
+			}
+			if q, ok := quar[poolKey{namespace: s.GetNamespace(), version: s.GetVersion()}]; ok {
+				info.Quarantine = &quarantineInfo{Reason: q.err, SinceUnixMs: q.since.UnixMilli()}
 			}
 			view.service(&info)
 			out.Body.Services = append(out.Body.Services, info)
@@ -996,6 +1000,10 @@ type serviceInfo struct {
 	// match the existing vN occupant. Helps operators spot stale
 	// JetStream KV state vs. binary-version drift without profiling.
 	RejectedJoins *rejectedJoinInfo `json:"rejectedJoins,omitempty"`
+	// Quarantine is set when this slot is registered but left out of
+	// the schema: it does not build with the other services (a clash
+	// the registration check cannot see). Retried on every rebuild.
+	Quarantine *quarantineInfo `json:"quarantine,omitempty"`
 	// Depends / Owner are the manifest of the latest registration on
 	// this (namespace, version). Depends is never nil (empty = no
 	// declared dependencies); Owner is omitted when not declared.
@@ -1139,6 +1147,12 @@ type rejectedJoinInfo struct {
 	LastMaxConcurrencyPerInstance    int    `json:"lastMaxConcurrencyPerInstance"`
 	CurrentMaxConcurrency            int    `json:"currentMaxConcurrency"`
 	CurrentMaxConcurrencyPerInstance int    `json:"currentMaxConcurrencyPerInstance"`
+}
+
+// quarantineInfo: the slot is registered but not in the schema.
+type quarantineInfo struct {
+	Reason      string `json:"reason" doc:"The build error with this slot added to the services kept before it. Empty in a restricted admin view (it can name other services)."`
+	SinceUnixMs int64  `json:"sinceUnixMs" doc:"When the slot was quarantined on this node."`
 }
 
 // stableVNEntry surfaces the per-namespace stable alias target. Plan §4

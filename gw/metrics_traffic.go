@@ -614,6 +614,7 @@ func (g *Gateway) observeOutcome(ctx context.Context, o gat.Outcome) {
 type gatewayCollector struct {
 	g        *Gateway
 	services *prometheus.Desc
+	quarant  *prometheus.Desc
 	ejected  *prometheus.Desc
 	peers    *prometheus.Desc
 	level    *prometheus.Desc
@@ -624,6 +625,9 @@ func newGatewayCollector(g *Gateway, p string) *gatewayCollector {
 		g: g,
 		services: prometheus.NewDesc(p+"_registered_services",
 			"Registered services (slots) on this node, by kind. Gateway-internal slots are not counted.",
+			[]string{"kind"}, nil),
+		quarant: prometheus.NewDesc(p+"_quarantined_services",
+			"Registered services (slots) on this node left out of the schema because they do not build with the other services, by kind.",
 			[]string{"kind"}, nil),
 		ejected: prometheus.NewDesc(p+"_replicas_ejected",
 			"Replicas currently ejected from rotation, per service.",
@@ -639,6 +643,7 @@ func newGatewayCollector(g *Gateway, p string) *gatewayCollector {
 
 func (c *gatewayCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- c.services
+	ch <- c.quarant
 	ch <- c.ejected
 	ch <- c.peers
 	ch <- c.level
@@ -647,6 +652,7 @@ func (c *gatewayCollector) Describe(ch chan<- *prometheus.Desc) {
 func (c *gatewayCollector) Collect(ch chan<- prometheus.Metric) {
 	g := c.g
 	kinds := map[slotKind]int{}
+	quarant := map[slotKind]int{}
 	type nv struct{ ns, ver string }
 	ejected := map[nv]int{}
 	now := time.Now().UnixNano()
@@ -663,6 +669,9 @@ func (c *gatewayCollector) Collect(ch chan<- prometheus.Metric) {
 			continue
 		}
 		kinds[s.kind]++
+		if g.isQuarantinedLocked(key) {
+			quarant[s.kind]++
+		}
 		k := nv{key.namespace, key.version}
 		switch {
 		case s.proto != nil:
@@ -689,6 +698,9 @@ func (c *gatewayCollector) Collect(ch chan<- prometheus.Metric) {
 	peers := g.livePeerCount()
 	for k, n := range kinds {
 		ch <- prometheus.MustNewConstMetric(c.services, prometheus.GaugeValue, float64(n), k.String())
+	}
+	for k, n := range quarant {
+		ch <- prometheus.MustNewConstMetric(c.quarant, prometheus.GaugeValue, float64(n), k.String())
 	}
 	for k, n := range ejected {
 		ch <- prometheus.MustNewConstMetric(c.ejected, prometheus.GaugeValue, float64(n), k.ns, k.ver)

@@ -136,6 +136,9 @@ func (g *Gateway) rebuildChannelBindingIndexLocked() {
 	idx := &channelBindingIndex{byKey: map[string]*eventChannel{}, msgDescs: msgDescs}
 	keys := make([]poolKey, 0, len(g.slots))
 	for k := range g.slots {
+		if g.isQuarantinedLocked(k) {
+			continue // not in the schema (schema_quarantine.go)
+		}
 		keys = append(keys, k)
 	}
 	// Stable order so first-match lookups do not depend on map order.

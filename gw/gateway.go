@@ -319,6 +319,13 @@ type Gateway struct {
 	// Caller holds g.mu.
 	lastBuildErr string
 
+	// changedSlots are the slots created, swapped, re-baked or
+	// released since the last good full build; quarantined are the
+	// slots left out of the schema because they do not build with
+	// the others (schema_quarantine.go). Caller holds g.mu.
+	changedSlots map[poolKey]bool
+	quarantined  map[poolKey]quarantinedSlot
+
 	// channelBindingIndex aggregates channel→payload-type bindings
 	// across all slots. Rebuilt on every assembleLocked; atomic-
 	// swapped so the psPub hot path reads without g.mu.
@@ -2242,6 +2249,7 @@ func (g *Gateway) joinPoolLocked(e poolEntry) error {
 		// slot back so the gateway state stays in sync.
 		delete(g.slots, key)
 		g.markNamesDirtyLocked(key.namespace)
+		g.markSlotChangedLocked(key)
 		return fmt.Errorf("gateway: %w", err)
 	}
 	p := &pool{
@@ -2470,7 +2478,11 @@ func (g *Gateway) SchemaHandler() http.Handler {
 			annotations = g.schemaAnnotations.Load()
 		} else {
 			g.mu.Lock()
-			built, builtAnn, err := g.buildSchemaLocked(schemaFilter{selectors: selectors})
+			exclude := map[poolKey]bool{}
+			for k := range g.quarantined {
+				exclude[k] = true
+			}
+			built, builtAnn, err := g.buildSchemaLocked(schemaFilter{selectors: selectors, exclude: exclude})
 			g.mu.Unlock()
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)

@@ -23,26 +23,16 @@ import (
 // which subset is rendered.
 func (g *Gateway) assembleLocked() (err error) {
 	defer func(start time.Time) { g.tm.rebuild(start, err) }(time.Now())
-	// The live schema's resolvers hold the registry they were built
-	// with; on a failed build put it back, so request paths that read
-	// g.dispatchers keep matching the schema still served.
-	prev := g.dispatchers
-	g.dispatchers = ir.NewDispatchRegistry()
-	schema, annotations, err := g.buildSchemaLocked(schemaFilter{})
-	if err != nil {
-		g.dispatchers = prev
-		// The registration check passed every slot, so this is a
-		// clash it cannot see. Keep the last good schema; log and
-		// count each distinct error once (the next rebuild with the
-		// same slots fails the same way).
-		if msg := err.Error(); msg != g.lastBuildErr {
-			g.lastBuildErr = msg
-			g.tm.buildFailure()
-			g.appKeyWarnf("schema build failed, serving the last schema that built: %v", err)
-		}
+	// On a failed build the last good schema and the registry its
+	// resolvers hold stay; a build that quarantined a slot is served
+	// and its error returned (schema_quarantine.go).
+	b, err := g.buildServedLocked()
+	if b == nil {
 		return err
 	}
-	g.lastBuildErr = ""
+	buildErr := err
+	schema, annotations := b.schema, b.annotations
+	g.dispatchers = b.dispatchers
 	g.schema.Store(schema)
 	g.schemaAnnotations.Store(annotations)
 	if err := g.gql.SetSchema(schema, annotations, nil); err != nil {
@@ -62,7 +52,7 @@ func (g *Gateway) assembleLocked() (err error) {
 	// warning.
 	transitions := g.evalInjectPathStatesLocked()
 	g.logInjectPathTransitions(transitions)
-	return nil
+	return buildErr
 }
 
 // buildSchemaLocked walks the registered pools / OpenAPI sources /
@@ -92,7 +82,16 @@ func (g *Gateway) buildSchemaLocked(filter schemaFilter) (*graphql.Schema, *ir.A
 	if g.effectiveAllowedTiers().Stable {
 		stableSnap = g.stableSnapshotLocked()
 	}
-	return g.renderSchemaLocked(g.slots, allSvcs, g.dispatchers, stableSnap)
+	slots := g.slots
+	if len(filter.exclude) > 0 {
+		slots = make(map[poolKey]*slot, len(g.slots))
+		for k, s := range g.slots {
+			if !filter.exclude[k] {
+				slots[k] = s
+			}
+		}
+	}
+	return g.renderSchemaLocked(slots, allSvcs, g.dispatchers, stableSnap)
 }
 
 // renderSchemaLocked renders slots' IR (allSvcs, already filtered)

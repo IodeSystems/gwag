@@ -27,8 +27,8 @@ import (
 // The full schema build still runs where it ran (assembleLocked). A
 // clash the check cannot see (two different scalars of one name: all
 // scalars share one identity, since x-gwag-scalar scalars are shared
-// by name) fails there; assembleLocked keeps the last good schema
-// live and logs and counts the error once.
+// by name) fails there; assembleLocked then quarantines the slot that
+// causes it (schema_quarantine.go).
 
 // schemaNameIndex holds the gateway-global names each namespace
 // renders. A name maps to an identity: the proto full name for a type
