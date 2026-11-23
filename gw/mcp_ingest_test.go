@@ -341,6 +341,65 @@ func TestAddMCP_SSE_DispatchToolCall(t *testing.T) {
 	}
 }
 
+// TestAddMCP_DispatchEveryTool pins the "each tool" clause of the MCP spec:
+// every tool returned by tools/list is dispatchable as its own GraphQL
+// Mutation, not just the first one. The test server exposes echo and greet;
+// this runs both through the GraphQL endpoint in one request and checks each
+// tool's tools/call round-trip returns its own JSON result.
+func TestAddMCP_DispatchEveryTool(t *testing.T) {
+	endpoint := mcpEndpoint(t)
+	gw := New(WithoutMetrics(), WithoutBackpressure())
+	t.Cleanup(gw.Close)
+	if err := gw.AddMCP(MCPHTTP, endpoint, As("tools")); err != nil {
+		t.Fatalf("AddMCP: %v", err)
+	}
+	srv := httptest.NewServer(gw.Handler())
+	t.Cleanup(srv.Close)
+
+	body := `{"query":"mutation { tools { echo(message:\"hello\") greet(name:\"world\", tone:formal) } }"}`
+	resp, err := http.Post(srv.URL+"/graphql", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, raw)
+	}
+	var out struct {
+		Data struct {
+			Tools struct {
+				Echo  any `json:"echo"`
+				Greet any `json:"greet"`
+			} `json:"tools"`
+		} `json:"data"`
+		Errors []any `json:"errors"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+	if len(out.Errors) > 0 {
+		t.Fatalf("graphql errors: %v", out.Errors)
+	}
+	for name, want := range map[string]any{
+		"echo":  "echo: hello",
+		"greet": `greet(world, tone="formal")`,
+	} {
+		result, ok := map[string]any{"echo": out.Data.Tools.Echo, "greet": out.Data.Tools.Greet}[name].(map[string]any)
+		if !ok {
+			t.Fatalf("%s result not an object: %T %v", name, map[string]any{"echo": out.Data.Tools.Echo, "greet": out.Data.Tools.Greet}[name], map[string]any{"echo": out.Data.Tools.Echo, "greet": out.Data.Tools.Greet}[name])
+		}
+		content, ok := result["content"].([]any)
+		if !ok || len(content) == 0 {
+			t.Fatalf("%s result has no content blocks: %v", name, result)
+		}
+		first, _ := content[0].(map[string]any)
+		if first["text"] != want {
+			t.Errorf("%s text = %v; want %q", name, first["text"], want)
+		}
+	}
+}
+
 // TestAddMCP_RefusesCrossOriginRedirect pins GO-2026-6911: an MCP
 // upstream that answers with a 3xx to another host must not make the
 // gateway send a request there. mcp-go v1.6.0's default client only
