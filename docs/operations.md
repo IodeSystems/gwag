@@ -136,8 +136,24 @@ entry's delete marker, so routing has no gap.
 
 A registration is checked before it is accepted: its namespace is
 rendered alone and its GraphQL names are compared with the names the
-other namespaces render. A clash between namespaces that the check
-cannot see still fails the full schema build. One example: a
+other namespaces render.
+
+In a cluster at [feature level 3](./cluster.md#feature-levels) the
+check runs against every slot committed in the `gwag-slot-claims`
+bucket: the node waits until it holds them, checks, and writes its
+claim with the stream sequence it checked against. Of two clashing
+registrations sent to two nodes at once, one is accepted and the
+other is refused (`InvalidArgument`); a race no longer leaves both
+in and quarantines one. `Register` answers `Unavailable` while the
+claims stream has no leader or the node has not caught up within 5 s,
+and `Aborted` when the slot was swapped or removed during the call;
+the registration clients retry both. Below level 3 each node checks
+against the slots it holds, and two concurrent registrations can both
+pass.
+
+Quarantine stays the fallback for what the check does not cover. A
+clash between namespaces that the check cannot see still fails the
+full schema build. One example: a
 downstream GraphQL service in namespace `gq` declares `scalar Cents`
 (rendered `gq_Cents`), and an OpenAPI service elsewhere names its
 `x-gwag-scalar` `gq_Cents`.
@@ -198,6 +214,11 @@ it comes back, and reports it in `quarantined_services{kind}`.
   retracted (admin op `retractStable`).
 - In a cluster, quarantine itself is per-node state; only the claims
   are in the KV.
+- Gaps at level 3: library `AddProto*` / `AddOpenAPI*` / `AddGraphQL` /
+  `AddMCP` slots on a cluster node are local and not claimed (a
+  `Register` on that node checks against them; other nodes do not
+  see them). A binding held in the start gate is claimed, but later
+  registrations are not checked against it until it joins.
 
 Two services that declare the same scalar name share one GraphQL
 scalar. gwag does not reconcile their formats. An `x-gwag-scalar`

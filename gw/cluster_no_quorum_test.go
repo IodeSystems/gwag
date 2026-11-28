@@ -128,9 +128,10 @@ func TestClusterNoQuorum_SurvivorKeepsRouting(t *testing.T) {
 	if len(errs) == 0 {
 		t.Fatalf("no Register call finished")
 	}
+	// At levelSlotClaims the claim write fails first (Unavailable).
 	for i, err := range errs {
-		if err == nil || !strings.Contains(err.Error(), "kv put") {
-			t.Fatalf("Register %d without a JetStream quorum: %v, want a kv put error", i, err)
+		if err == nil || !strings.Contains(err.Error(), "kv put") && !strings.Contains(err.Error(), "slot claims") {
+			t.Fatalf("Register %d without a JetStream quorum: %v, want a kv put or slot claims error", i, err)
 		}
 	}
 	t.Logf("%d Register calls without quorum, all refused: %v", len(errs), errs[0])

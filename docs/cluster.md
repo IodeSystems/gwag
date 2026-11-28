@@ -386,8 +386,10 @@ by slot claims, so every node quarantines the same slots. The
 `gwag-slot-claims` bucket (no TTL, opened at every level) holds one
 key per slot, `slot.<ns>.<ver>`, with the slot's kind and schema
 hash. A `Register` creates it for a new slot and updates it for an
-`unstable` swap; heartbeats, the start gate and verification do not
-write it. Below level 3 nothing is written and each node orders the
+`unstable` swap, with the stream sequence its registration check ran
+against, so of two clashing registrations one is refused; heartbeats,
+the start gate and verification do not write it. While the bucket has
+no leader, `Register` answers `Unavailable`. Below level 3 nothing is written and each node orders the
 slots by `(namespace, version)`. The finalize claims the slots that
 exist, in the order kept slots then quarantined ones, each sorted, so
 a node keeps the slots it served before the raise.

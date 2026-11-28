@@ -1,7 +1,6 @@
 package gateway
 
 import (
-	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -25,10 +24,10 @@ import (
 // From feature level levelSlotClaims the order comes from the
 // gwag-slot-claims bucket: one key per slot, slot.<ns>.<ver>, whose
 // value is the slot's kind and schema hash. It is written only when
-// the schema changes: created (kv.Create) by the Register that brings
-// a new slot, updated (compare and set) by the Register that swaps an
-// unstable slot. Heartbeats, the start gate and verification do not
-// touch it. Its revision is the place of the slot's last schema
+// the schema changes, by the Register that brings a new slot or swaps
+// an unstable one, guarded by the stream sequence its check saw
+// (slot_claims_register.go). Heartbeats, the start gate and
+// verification do not touch it. Its revision is the place of the slot's last schema
 // change in the Raft-ordered log, which every node reads the same.
 //
 // Resolution order on a cluster node at the level (slotOrderLocked):
@@ -65,22 +64,29 @@ const (
 )
 
 // slotClaimValue is the value of a claim key.
+// At is when the claim was written (unix ms); not part of the
+// comparison (same).
 type slotClaimValue struct {
 	Kind string `json:"kind"`
 	Hash string `json:"hash"`
+	At   int64  `json:"at,omitempty"`
 }
 
-func newSlotClaimValue(kind slotKind, hash [32]byte) []byte {
-	b, _ := json.Marshal(slotClaimValue{Kind: kind.String(), Hash: hex.EncodeToString(hash[:])})
+func (v slotClaimValue) same(o slotClaimValue) bool { return v.Kind == o.Kind && v.Hash == o.Hash }
+
+func newSlotClaim(kind slotKind, hash [32]byte) slotClaimValue {
+	return slotClaimValue{Kind: kind.String(), Hash: hex.EncodeToString(hash[:]), At: time.Now().UnixMilli()}
+}
+
+func (v slotClaimValue) bytes() []byte {
+	b, _ := json.Marshal(v)
 	return b
 }
 
-func sameSlotClaim(a, b []byte) bool {
-	var va, vb slotClaimValue
-	if json.Unmarshal(a, &va) != nil || json.Unmarshal(b, &vb) != nil {
-		return bytes.Equal(a, b)
-	}
-	return va == vb
+// slotClaim is a claim as this node holds it: its revision and value.
+type slotClaim struct {
+	rev uint64
+	v   slotClaimValue
 }
 
 // slotClaimKey is "slot.<ns>.<ver>"; both parts are dot-free, as in
@@ -161,29 +167,32 @@ func (t *peerTracker) loadSlotClaims(ctx context.Context) (jetstream.KeyWatcher,
 			if ev == nil {
 				return w, nil
 			}
+			t.gw.noteClaimsSeq(ev.Revision())
 			key, ok := parseSlotClaimKey(ev.Key())
 			if !ok {
 				continue
 			}
 			t.gw.mu.Lock()
-			t.gw.setSlotClaimLocked(key, ev.Revision(), ev.Operation() == jetstream.KeyValuePut)
+			t.gw.setSlotClaimLocked(key, ev.Revision(), ev.Operation() == jetstream.KeyValuePut, ev.Value())
 			t.gw.mu.Unlock()
 		}
 	}
 }
 
-// setSlotClaimLocked records key's claim revision (present) or its
-// removal. Reports whether the record changed. Caller holds g.mu.
-func (g *Gateway) setSlotClaimLocked(key poolKey, rev uint64, present bool) bool {
+// setSlotClaimLocked records key's claim (present) or its removal.
+// Reports whether the record changed. Caller holds g.mu.
+func (g *Gateway) setSlotClaimLocked(key poolKey, rev uint64, present bool, value []byte) bool {
 	prev, had := g.slotClaims[key]
 	if present {
-		if had && prev == rev {
+		if had && prev.rev == rev {
 			return false
 		}
+		var v slotClaimValue
+		_ = json.Unmarshal(value, &v)
 		if g.slotClaims == nil {
-			g.slotClaims = map[poolKey]uint64{}
+			g.slotClaims = map[poolKey]slotClaim{}
 		}
-		g.slotClaims[key] = rev
+		g.slotClaims[key] = slotClaim{rev: rev, v: v}
 		return true
 	}
 	if !had {
@@ -191,6 +200,16 @@ func (g *Gateway) setSlotClaimLocked(key poolKey, rev uint64, present bool) bool
 	}
 	delete(g.slotClaims, key)
 	return true
+}
+
+// noteClaimsSeq records that the claims watch delivered rev, and
+// wakes the Registers waiting for it (waitClaimsApplied).
+func (g *Gateway) noteClaimsSeq(rev uint64) {
+	g.mu.Lock()
+	if rev > g.claimsSeq {
+		g.claimsSeq = rev
+	}
+	g.mu.Unlock()
 }
 
 // claimsWatchLoop follows the claims bucket after loadSlotClaims. A
@@ -218,10 +237,11 @@ func (t *peerTracker) claimsWatchLoop(ctx context.Context, w jetstream.KeyWatche
 	batch:
 		for {
 			if ev != nil {
+				g.noteClaimsSeq(ev.Revision())
 				if key, kok := parseSlotClaimKey(ev.Key()); kok {
 					present := ev.Operation() == jetstream.KeyValuePut
 					g.mu.Lock()
-					if g.setSlotClaimLocked(key, ev.Revision(), present) && g.slots[key] != nil {
+					if g.setSlotClaimLocked(key, ev.Revision(), present, ev.Value()) && g.slots[key] != nil {
 						moved = true
 						lost = lost || !present
 						g.markSlotChangedLocked(key)
@@ -295,7 +315,7 @@ func (t *peerTracker) syncClaims(ctx context.Context) {
 			continue
 		}
 		if _, ok := g.slotClaims[k]; !ok {
-			creates = append(creates, want{key: k, value: newSlotClaimValue(s.kind, s.hash), quar: g.isQuarantinedLocked(k)})
+			creates = append(creates, want{key: k, value: newSlotClaim(s.kind, s.hash).bytes(), quar: g.isQuarantinedLocked(k)})
 		}
 	}
 	var orphans []poolKey
@@ -389,47 +409,6 @@ func (t *peerTracker) dropClaimIfUnused(ctx context.Context, key poolKey) {
 	}
 }
 
-// ensureSlotClaim writes the claim of a slot a Register brings: create
-// it when there is none; when there is one with another value, update
-// it (compare and set) if swap, else leave it. Same value: nothing.
-// swap is true for an unstable slot and for a slot this node does not
-// hold (a claim left by a slot that is gone; syncClaims would delete
-// it). A vN slot that is held keeps its claim: the vN lock refuses
-// the other schema.
-func (g *Gateway) ensureSlotClaim(ctx context.Context, kv jetstream.KeyValue, key poolKey, value []byte, swap bool) error {
-	nc := g.cfg.cluster.Conn
-	k := slotClaimKey(key)
-	var err error
-	for attempt := 0; attempt < 3; attempt++ {
-		kctx, cancel := kvCtx(ctx)
-		var (
-			cur []byte
-			rev uint64
-			ok  bool
-		)
-		cur, rev, ok, err = kvLeaderEntry(kctx, nc, slotClaimsBucketName, k)
-		if err == nil {
-			switch {
-			case !ok:
-				_, err = kv.Create(kctx, k, value)
-			case sameSlotClaim(cur, value) || !swap:
-				cancel()
-				return nil
-			default:
-				_, err = kv.Update(kctx, k, value, rev)
-			}
-		}
-		cancel()
-		if err == nil {
-			return nil
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
-	return err
-}
-
 // applySlotClaims is feature level levelSlotClaims: claims every slot
 // that has none (syncClaims) and rebuilds with the claim order when a
 // slot is quarantined or the build fails. The bucket exists already
@@ -479,8 +458,8 @@ func (g *Gateway) slotOrderLocked() []poolKey {
 		r := slotRank{key: k, n: s.seq}
 		if backed[k] {
 			r.group, r.n = 2, 0
-			if rev, ok := g.slotClaims[k]; ok {
-				r.group, r.n = 1, rev
+			if c, ok := g.slotClaims[k]; ok {
+				r.group, r.n = 1, c.rev
 			}
 		}
 		ranks = append(ranks, r)
@@ -509,32 +488,4 @@ func (g *Gateway) noteRegistryDelete(key poolKey) {
 	if t != nil && gone && claimed {
 		t.noteSlotLeft(key)
 	}
-}
-
-// writeSlotClaims writes the claims of a Register's bindings in the
-// background (ensureSlotClaim), within two call timeouts. Nothing
-// below levelSlotClaims.
-func (g *Gateway) writeSlotClaims(prep []preparedBinding, swap []bool) {
-	kv := g.slotClaimsKV()
-	if kv == nil || !g.clusterFeatureOn(levelSlotClaims) {
-		return
-	}
-	type claim struct {
-		key   poolKey
-		value []byte
-		swap  bool
-	}
-	claims := make([]claim, len(prep))
-	for i := range prep {
-		claims[i] = claim{key: prep[i].key(), value: newSlotClaimValue(prep[i].kind(), prep[i].hash), swap: swap[i]}
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(g.life, 2*kvCallTimeout)
-		defer cancel()
-		for _, c := range claims {
-			if err := g.ensureSlotClaim(ctx, kv, c.key, c.value, c.swap); err != nil {
-				g.cfg.cluster.Server.Warnf("controlplane: slot claim %s/%s: %v", c.key.namespace, c.key.version, err)
-			}
-		}
-	}()
 }

@@ -112,9 +112,10 @@ func startExpiryCluster(t *testing.T) []*expiryNode {
 	// The move to R3 finished: a leader and two current followers.
 	// A kill during the reconfiguration leaves the stream without a
 	// leader.
-	waitUntilErr(t, 60*time.Second, "registry and peers streams settled at R3", func() error {
+	// The slot claims too: Register reads them (slot_claims_register.go).
+	waitUntilErr(t, 60*time.Second, "registry, peers and slot claims streams settled at R3", func() error {
 		pt := nodes[0].gw.peers
-		for _, kv := range []jetstream.KeyValue{pt.reg, pt.peers} {
+		for _, kv := range []jetstream.KeyValue{pt.reg, pt.peers, pt.claims} {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			st, err := kv.Status(ctx)
 			cancel()

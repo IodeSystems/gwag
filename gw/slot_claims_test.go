@@ -3,12 +3,17 @@ package gateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	cpv1 "github.com/iodesystems/gwag/v2/gw/proto/controlplane/v1"
 )
@@ -75,7 +80,7 @@ func waitQuarantined(t *testing.T, gw *Gateway, want ...string) {
 func claimRev(gw *Gateway, ns, ver string) uint64 {
 	gw.mu.Lock()
 	defer gw.mu.Unlock()
-	return gw.slotClaims[poolKey{namespace: ns, version: ver}]
+	return gw.slotClaims[poolKey{namespace: ns, version: ver}].rev
 }
 
 func waitClaim(t *testing.T, gw *Gateway, ns, ver string) uint64 {
@@ -427,4 +432,153 @@ func TestSlotClaims_PredecessorMovesAfter(t *testing.T) {
 	_ = gw.assembleLocked()
 	gw.mu.Unlock()
 	waitQuarantined(t, gw, "gq/v1")
+}
+
+// clashProtos returns two protos whose types both render as
+// P<i>_V1_Thing (col.v1.Thing / col.V1_Thing in checkGoodProto /
+// checkBadProto): the registration check refuses the second.
+func clashProtos(i int) (string, string) {
+	pkg := fmt.Sprintf("p%d", i)
+	a := strings.ReplaceAll(checkGoodProto, "package col.v1;", "package "+pkg+".v1;")
+	b := strings.ReplaceAll(checkBadProto, "package col;", "package "+pkg+";")
+	return a, b
+}
+
+func noQuarantine(t *testing.T, nodes ...*clusterNode) {
+	t.Helper()
+	for _, n := range nodes {
+		n.gw.mu.Lock()
+		q, lastErr := len(n.gw.quarantined), n.gw.lastBuildErr
+		n.gw.mu.Unlock()
+		if q != 0 || lastErr != "" {
+			t.Fatalf("node %s: %d quarantined, last build error %q", n.cluster.NodeID, q, lastErr)
+		}
+	}
+}
+
+// Two nodes register clashing services at the same moment: one is
+// accepted, the other refused with InvalidArgument, and no node
+// quarantines anything.
+func TestSlotClaims_ConcurrentClashRefused(t *testing.T) {
+	resetSharedCluster(t)
+	_, _ = getSharedCluster(t)
+	a := newSharedClusterNode(t, testCluster.a)
+	b := newSharedClusterNode(t, testCluster.b)
+	waitForPeers(t, a.gw, b.gw)
+	wins := map[string]int{}
+	for i := 0; i < 20; i++ {
+		pa, pb := clashProtos(i)
+		reqs := []*cpv1.RegisterRequest{
+			{Addr: "127.0.0.1:1", Services: []*cpv1.ServiceBinding{{Namespace: fmt.Sprintf("ca%d", i), Version: "v1", ProtoSource: []byte(pa)}}},
+			{Addr: "127.0.0.1:2", Services: []*cpv1.ServiceBinding{{Namespace: fmt.Sprintf("cb%d", i), Version: "v1", ProtoSource: []byte(pb)}}},
+		}
+		nodes := []*clusterNode{a, b}
+		errs := make([]error, 2)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for j := range reqs {
+			wg.Add(1)
+			go func(j int) {
+				defer wg.Done()
+				<-start
+				_, errs[j] = nodes[j].gw.ControlPlane().Register(context.Background(), reqs[j])
+			}(j)
+		}
+		close(start)
+		wg.Wait()
+		ok := 0
+		for j, err := range errs {
+			switch {
+			case err == nil:
+				ok++
+				wins[[]string{"a", "b"}[j]]++
+			case status.Code(err) != codes.InvalidArgument:
+				t.Fatalf("iteration %d: node %d: %v, want nil or InvalidArgument", i, j, err)
+			}
+		}
+		if ok != 1 {
+			t.Fatalf("iteration %d: %d accepted (%v), want 1", i, ok, errs)
+		}
+	}
+	t.Logf("winners: %v", wins)
+	time.Sleep(time.Second)
+	noQuarantine(t, a, b)
+}
+
+// Forced interleaving: A passes its check and is held before its
+// claim write while B registers the clashing service. A's write then
+// fails on the stream sequence, A checks again and is refused.
+func TestSlotClaims_LostWriteRechecks(t *testing.T) {
+	resetSharedCluster(t)
+	_, _ = getSharedCluster(t)
+	a := newSharedClusterNode(t, testCluster.a)
+	b := newSharedClusterNode(t, testCluster.b)
+	waitForPeers(t, a.gw, b.gw)
+	pa, pb := clashProtos(0)
+
+	held := make(chan struct{})
+	release := make(chan struct{})
+	var first atomic.Bool
+	claimsBeforeWrite = func() {
+		if first.CompareAndSwap(false, true) {
+			close(held)
+			<-release
+		}
+	}
+	t.Cleanup(func() { claimsBeforeWrite = nil })
+	errA := make(chan error, 1)
+	go func() {
+		_, err := a.gw.ControlPlane().Register(context.Background(), &cpv1.RegisterRequest{
+			Addr: "127.0.0.1:1", Services: []*cpv1.ServiceBinding{{Namespace: "ca", Version: "v1", ProtoSource: []byte(pa)}},
+		})
+		errA <- err
+	}()
+	<-held
+	if _, err := b.gw.ControlPlane().Register(context.Background(), &cpv1.RegisterRequest{
+		Addr: "127.0.0.1:2", Services: []*cpv1.ServiceBinding{{Namespace: "cb", Version: "v1", ProtoSource: []byte(pb)}},
+	}); err != nil {
+		t.Fatalf("B: %v", err)
+	}
+	close(release)
+	if err := <-errA; status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("A after losing the write: %v, want InvalidArgument", err)
+	}
+	if r := claimRev(a.gw, "ca", "v1"); r != 0 {
+		t.Fatalf("refused registration left a claim (rev %d)", r)
+	}
+	waitForSlotIR(t, a.gw, "cb", "v1")
+	noQuarantine(t, a, b)
+}
+
+// The claims stream cannot be read (its leader is moving): Register
+// answers Unavailable, and the registration client retries until it
+// is accepted.
+func TestSlotClaims_LeaderLossUnavailableThenRetry(t *testing.T) {
+	resetSharedCluster(t)
+	_, _ = getSharedCluster(t)
+	a := newSharedClusterNode(t, testCluster.a)
+	b := newSharedClusterNode(t, testCluster.b)
+	waitForPeers(t, a.gw, b.gw)
+
+	var calls atomic.Int32
+	orig := claimsLastSeq
+	claimsLastSeq = func(ctx context.Context, kv jetstream.KeyValue) (uint64, error) {
+		if calls.Add(1) <= 2 {
+			return 0, errors.New("no responders available for request")
+		}
+		return orig(ctx, kv)
+	}
+	t.Cleanup(func() { claimsLastSeq = orig })
+
+	_, err := a.gw.ControlPlane().Register(context.Background(), &cpv1.RegisterRequest{
+		Addr: "127.0.0.1:1", Services: []*cpv1.ServiceBinding{{Namespace: "other", Version: "v1", ProtoSource: []byte(checkOtherProto)}},
+	})
+	if status.Code(err) != codes.Unavailable {
+		t.Fatalf("Register with the claims leader gone: %v, want Unavailable", err)
+	}
+	reg := selfRegister(t, "greeter", a.cpAddr)
+	if reg.ID() == "" || calls.Load() < 3 {
+		t.Fatalf("client registration %q after %d claims reads", reg.ID(), calls.Load())
+	}
+	waitForSlotIR(t, b.gw, "greeter", "v1")
 }

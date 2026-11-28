@@ -455,26 +455,27 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 	// were still up. The registration is not in cp.regs until its
 	// keys are stored, so nothing else sees it half done.
 	if clusterKV != nil {
-		cp.mu.Lock()
-		cp.gw.mu.Lock()
-		waiting, err := cp.gw.admitLocked(prep)
-		swap := make([]bool, len(prep))
-		for i, p := range prep {
-			swap[i] = p.version == "unstable" || cp.gw.slots[p.key()] == nil
+		// At levelSlotClaims the check runs against the committed
+		// claims and the claims are written with the stream sequence
+		// it saw (admitClaimed): of two clashing registrations one
+		// is refused. tx rolls the claims back if the registry put
+		// fails.
+		var (
+			waiting []bool
+			tx      *claimTxn
+		)
+		if claimsKV := cp.gw.slotClaimsKV(); claimsKV != nil && cp.gw.clusterFeatureOn(levelSlotClaims) {
+			tx, waiting, err = cp.admitClaimed(ctx, claimsKV, prep)
+		} else {
+			cp.mu.Lock()
+			cp.gw.mu.Lock()
+			waiting, err = cp.gw.admitLocked(prep)
+			cp.gw.mu.Unlock()
+			cp.mu.Unlock()
 		}
-		cp.gw.mu.Unlock()
-		cp.mu.Unlock()
 		if err != nil {
 			return nil, err
 		}
-		// Slot claims (slot_claims.go), written beside the registry
-		// keys, not before them: a claims bucket without a leader
-		// (its node just died, the case a failover Register is
-		// for) must not hold the Register past the client's
-		// deadline. A slot that arrives before its claim is ordered
-		// after the claimed ones until the claim lands; a failed
-		// write is retried by syncClaims.
-		cp.gw.writeSlotClaims(prep, swap)
 		var kvKeys []registryKeyRef
 		var bindings []*regBinding
 		for i, p := range prep {
@@ -510,6 +511,7 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 			b, mErr := json.Marshal(val)
 			if mErr != nil {
 				cp.deleteKVKeys(ctx, clusterKV, kvKeys)
+				tx.rollback(ctx)
 				return nil, fmt.Errorf("controlplane: marshal kv value: %w", mErr)
 			}
 			// Two call timeouts: room for kvPutRetry to retry a put
@@ -520,6 +522,7 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 			kcancel()
 			if pErr != nil {
 				cp.deleteKVKeys(ctx, clusterKV, kvKeys)
+				tx.rollback(ctx)
 				return nil, fmt.Errorf("controlplane: kv put: %w", pErr)
 			}
 			kvKeys = append(kvKeys, registryKeyRef{
@@ -529,6 +532,13 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 				value:     b,
 			})
 			bindings = append(bindings, &regBinding{prep: p, waiting: waiting[i], kvIdx: i, val: val, nextProbe: cp.gw.nextProbeAfter(p.vstat)})
+		}
+		// A binding that found its claim unchanged wrote none; a
+		// swap or a claim removal that landed since makes it stale.
+		if vErr := tx.verify(ctx); vErr != nil {
+			cp.deleteKVKeys(ctx, clusterKV, kvKeys)
+			tx.rollback(ctx)
+			return nil, vErr
 		}
 		reg := &registration{
 			id:       id,
