@@ -295,6 +295,7 @@ func (r *reconciler) handlePut(ctx context.Context, ns, ver, replicaID string, r
 func (r *reconciler) handleDelete(ns, ver, replicaID string) {
 	g := r.gw
 	defer g.kickGate()
+	defer g.noteRegistryDelete(poolKey{namespace: ns, version: ver})
 	g.forgetInstanceReplica(ns, ver, replicaID)
 	g.mu.Lock()
 	if g.removeGateInstanceLocked(replicaKey(ns, ver, replicaID)) {

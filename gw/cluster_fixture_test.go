@@ -147,6 +147,7 @@ func resetSharedCluster(t *testing.T) {
 			usageBucketName,
 			pulledBucketName,
 			adminSessionsBucketName,
+			slotClaimsBucketName,
 		} {
 			kv, err := cl.JS.KeyValue(jsCtx, bucket)
 			if err != nil {

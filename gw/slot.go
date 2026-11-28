@@ -125,6 +125,10 @@ type slot struct {
 	// an `unstable` swap installs fresh bindings alongside the new
 	// per-kind handle.
 	channelBindings []ir.ChannelBinding
+
+	// seq is g.slotSeq when the slot was created or swapped in: the
+	// local registration order (slot_claims.go).
+	seq uint64
 }
 
 // registerSlotLocked applies the §4 tier policy at registration time.
@@ -202,6 +206,7 @@ func (g *Gateway) registerSlotInnerLocked(kind slotKind, key poolKey, hash [32]b
 			maxConcurrencyPerInstance: maxConcurrencyPerInstance,
 			deprecationReason:         g.deprecation[key],
 			channelBindings:           bindings,
+			seq:                       g.nextSlotSeqLocked(),
 		}
 		return false, nil
 	}
@@ -252,8 +257,15 @@ func (g *Gateway) registerSlotInnerLocked(kind slotKind, key poolKey, hash [32]b
 		maxConcurrency:            maxConcurrency,
 		maxConcurrencyPerInstance: maxConcurrencyPerInstance,
 		channelBindings:           bindings,
+		seq:                       g.nextSlotSeqLocked(),
 	}
 	return false, nil
+}
+
+// nextSlotSeqLocked returns the next slot.seq. Caller holds g.mu.
+func (g *Gateway) nextSlotSeqLocked() uint64 {
+	g.slotSeq++
+	return g.slotSeq
 }
 
 // checkCrossSlotBindingsLocked enforces the pre-1.0 rule that no two

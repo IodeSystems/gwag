@@ -148,9 +148,34 @@ When the full build fails, the node:
    released since the last good build, plus the slots already
    quarantined. If that fails too, the last good schema stays and
    nothing is quarantined.
-2. Adds the candidates back in sorted `(namespace, version)` order.
-   Each one that does not build with the ones kept before it is
-   quarantined.
+2. Adds the candidates back in order. Each one that does not build
+   with the ones kept before it is quarantined. When a candidate comes
+   before a slot it clashes with, every slot from the first candidate
+   on is added back the same way, so the earlier one stays.
+
+The order decides which of two clashing slots stays: the earlier one.
+
+- Standalone: local registration order. A swap counts as a new
+  registration.
+- Cluster at [feature level 3](./cluster.md#feature-levels): the slot
+  claims in the `gwag-slot-claims` KV bucket. A claim is written when
+  a slot's schema changes (a new slot, an `unstable` swap), not on
+  heartbeats, so its revision is the order of registration in the
+  Raft log. Slots with no registry entry (the gateway's own, and
+  library `Add*` slots) come first, in local order, then claimed slots
+  by revision, then slots with no claim yet, sorted by
+  `(namespace, version)`. The last group is transient: each node
+  creates the missing claim of a slot it holds within about 10 s.
+  The result is the one a pass over every slot in that order gives, so
+  nodes with the same registry and claims quarantine the same slot,
+  including a node that starts later. When the last replica of a slot
+  leaves the registry, its claim is deleted; a later registration of
+  the slot is a new claim.
+- Cluster below level 3: sorted `(namespace, version)`, per node.
+  A node that starts later replays the registry in the order of each
+  key's last write (heartbeats rewrite keys), so with two clashing
+  slots it can keep the other one. Run `gwag ctl cluster finalize`
+  once every node runs a binary with level 3.
 
 A quarantined slot stays registered: it is in `/admin/services` with
 `quarantine.reason` (the build error) and `quarantine.sinceUnixMs`, in
@@ -171,13 +196,8 @@ it comes back, and reports it in `quarantined_services{kind}`.
 - Stable still points at a quarantined `vN` that advanced it, so the
   namespace has no `stable` field until that slot builds or stable is
   retracted (admin op `retractStable`).
-- In a cluster, quarantine is per-node state; nothing is written to
-  the KV. Every reconciler applies registry events one at a time in
-  KV order and rebuilds after each, so running nodes quarantine the
-  same slot. A node that starts later replays the registry in the
-  order of each key's last write (heartbeats rewrite keys), so with
-  two clashing slots it can keep the other one. Remove one of the
-  two to resolve it.
+- In a cluster, quarantine itself is per-node state; only the claims
+  are in the KV.
 
 Two services that declare the same scalar name share one GraphQL
 scalar. gwag does not reconcile their formats. An `x-gwag-scalar`

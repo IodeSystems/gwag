@@ -65,6 +65,12 @@ const (
 	// sessions: a node of an older binary would not check the
 	// cutoffs, and would not manage the bucket's replicas.
 	levelAdminSessions = 2
+
+	// levelSlotClaims: quarantine orders the slots by their claims
+	// in the gwag-slot-claims bucket (slot_claims.go), so every node
+	// quarantines the same slots. Below it no claims are written and
+	// each node orders by (namespace, version).
+	levelSlotClaims = 3
 )
 
 // clusterFeature is one feature level.
@@ -82,6 +88,7 @@ type clusterFeature struct {
 var clusterFeatures = []clusterFeature{
 	{Level: levelDeleteMarkers, Name: "kv-delete-markers", Apply: applyDeleteMarkers},
 	{Level: levelAdminSessions, Name: "admin-sessions", Apply: applyAdminSessions},
+	{Level: levelSlotClaims, Name: "slot-claims", Apply: applySlotClaims},
 }
 
 // clusterLevelMax is the highest level this binary supports.

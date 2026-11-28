@@ -458,11 +458,23 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 		cp.mu.Lock()
 		cp.gw.mu.Lock()
 		waiting, err := cp.gw.admitLocked(prep)
+		swap := make([]bool, len(prep))
+		for i, p := range prep {
+			swap[i] = p.version == "unstable" || cp.gw.slots[p.key()] == nil
+		}
 		cp.gw.mu.Unlock()
 		cp.mu.Unlock()
 		if err != nil {
 			return nil, err
 		}
+		// Slot claims (slot_claims.go), written beside the registry
+		// keys, not before them: a claims bucket without a leader
+		// (its node just died, the case a failover Register is
+		// for) must not hold the Register past the client's
+		// deadline. A slot that arrives before its claim is ordered
+		// after the claimed ones until the claim lands; a failed
+		// write is retried by syncClaims.
+		cp.gw.writeSlotClaims(prep, swap)
 		var kvKeys []registryKeyRef
 		var bindings []*regBinding
 		for i, p := range prep {

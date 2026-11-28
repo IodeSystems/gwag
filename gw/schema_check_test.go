@@ -283,7 +283,8 @@ func TestSchemaCheck_FullBuildFailureKeepsSchema(t *testing.T) {
 	}
 	bad := poolKey{namespace: "colb", version: "v1"}
 	gw.mu.Lock()
-	s := &slot{key: bad, kind: slotKindProto, proto: &pool{file: fd}}
+	// seq: registered after col, as a real registration would be.
+	s := &slot{key: bad, kind: slotKindProto, proto: &pool{file: fd}, seq: gw.nextSlotSeqLocked()}
 	gw.slots[bad] = s
 	gw.bakeSlotIRLocked(s)
 	errs := []error{gw.assembleLocked(), gw.assembleLocked()}

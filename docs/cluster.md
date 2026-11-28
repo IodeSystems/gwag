@@ -355,7 +355,7 @@ can break the older ones, so such a change is gated on the cluster's
 feature level, an integer in the `gwag-cluster` KV bucket.
 
 - Each binary runs at a range of levels and publishes it, with its
-  version, in its peers entry. This version: 0-2. A gateway older than
+  version, in its peers entry. This version: 0-3. A gateway older than
   feature levels (v2.11.0 and before) publishes none and counts as
   0-0.
 - A new cluster starts at the highest level its first node supports. A
@@ -380,6 +380,17 @@ Level 2 adds the `gwag-admin-sessions` bucket: the key that signs SSO
 session cookies and the revocation cutoffs
 ([admin-auth.md](./admin-auth.md#sso)). Below it, SSO sign-in is
 refused with a message that names the level.
+
+Level 3 orders [schema quarantine](./operations.md#schema-quarantine)
+by slot claims, so every node quarantines the same slots. The
+`gwag-slot-claims` bucket (no TTL, opened at every level) holds one
+key per slot, `slot.<ns>.<ver>`, with the slot's kind and schema
+hash. A `Register` creates it for a new slot and updates it for an
+`unstable` swap; heartbeats, the start gate and verification do not
+write it. Below level 3 nothing is written and each node orders the
+slots by `(namespace, version)`. The finalize claims the slots that
+exist, in the order kept slots then quarantined ones, each sorted, so
+a node keeps the slots it served before the raise.
 
 ```
 $ gwag ctl peer list --gateway localhost:51094

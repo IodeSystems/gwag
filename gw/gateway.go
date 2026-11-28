@@ -326,6 +326,13 @@ type Gateway struct {
 	changedSlots map[poolKey]bool
 	quarantined  map[poolKey]quarantinedSlot
 
+	// slotSeq numbers slot creations and swaps (slot.seq): the local
+	// registration order. slotClaims is the claim revision of each
+	// slot in the gwag-slot-claims bucket (slot_claims.go), cluster
+	// only. Both order quarantine. Caller holds g.mu.
+	slotSeq    uint64
+	slotClaims map[poolKey]uint64
+
 	// channelBindingIndex aggregates channel→payload-type bindings
 	// across all slots. Rebuilt on every assembleLocked; atomic-
 	// swapped so the psPub hot path reads without g.mu.

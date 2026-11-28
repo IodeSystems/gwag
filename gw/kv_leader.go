@@ -83,10 +83,16 @@ func kvLeaderEntry(ctx context.Context, nc *nats.Conn, bucket, key string) (val 
 // sorted. A key whose last message is a delete is included; read it
 // with kvLeaderGet.
 func kvLeaderKeys(ctx context.Context, nc *nats.Conn, bucket string) ([]string, error) {
+	return kvLeaderKeysMatching(ctx, nc, bucket, ">")
+}
+
+// kvLeaderKeysMatching is kvLeaderKeys for the keys that match
+// pattern (a subject pattern: "pool.ns.v1.*").
+func kvLeaderKeysMatching(ctx context.Context, nc *nats.Conn, bucket, pattern string) ([]string, error) {
 	prefix := "$KV." + bucket + "."
 	var keys []string
 	for offset := 0; ; {
-		req, err := json.Marshal(map[string]any{"subjects_filter": prefix + ">", "offset": offset})
+		req, err := json.Marshal(map[string]any{"subjects_filter": prefix + pattern, "offset": offset})
 		if err != nil {
 			return nil, err
 		}
