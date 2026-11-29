@@ -202,6 +202,24 @@ func (r *reconciler) handlePut(ctx context.Context, ns, ver, replicaID string, r
 		}
 	}
 
+	// Below the slot log level: a value this node applied before (a
+	// heartbeat re-puts the same key) whose unstable slot has been
+	// swapped to another schema since is a replica of the old schema.
+	// It is recorded, not joined: joining swapped the slot back on
+	// every heartbeat of the old replica. A new registration has a
+	// new replica ID, so it still swaps.
+	if g.slotLogActive() == nil && ver == "unstable" {
+		var h [32]byte
+		copy(h[:], v.Hash)
+		g.mu.Lock()
+		prev := g.gate.instances[replicaKey(ns, ver, replicaID)]
+		s := g.slots[poolKey{namespace: ns, version: ver}]
+		if prev != nil && s != nil && prev.hash == h && s.hash != h {
+			unaccepted = true
+		}
+		g.mu.Unlock()
+	}
+
 	// Start gate: every value is recorded (admin listing, cycle
 	// check, cross-node readiness); a waiting one is not joined. Any
 	// change can open the gate for a waiter, so kick the gate loop.
