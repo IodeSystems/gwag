@@ -72,6 +72,7 @@ func apiOrUI(uiFS http.Handler) http.HandlerFunc {
 func main() {
 	httpAddr := flag.String("http", ":8080", "GraphQL HTTP listen address")
 	cpAddr := flag.String("control-plane", ":50090", "Control-plane gRPC listen address")
+	cpMaxMsg := flag.Int("control-plane-max-msg-bytes", gateway.DefaultControlPlaneMaxMessageBytes, "Largest control plane message (a Register with its schemas) and largest schema of one binding, in bytes; gRPC alone allows 4 MiB")
 	natsListen := flag.String("nats-listen", ":14222", "Embedded NATS client listen address")
 	natsCluster := flag.String("nats-cluster", ":14248", "Embedded NATS cluster route listen address")
 	natsData := flag.String("nats-data", "", "JetStream storage directory (required to enable cluster mode)")
@@ -257,6 +258,7 @@ func main() {
 	if sso != nil {
 		gwOpts = append(gwOpts, gateway.WithAdminSession(sso))
 	}
+	gwOpts = append(gwOpts, gateway.WithControlPlaneMaxMessageBytes(*cpMaxMsg))
 	gw := gateway.New(gwOpts...)
 
 	// ----------------------------------------------------------------
@@ -299,6 +301,7 @@ func main() {
 	// ControlPlane — gw doc's recommended pattern. Any registered
 	// service (proto / OpenAPI / GraphQL) becomes reachable as gRPC
 	// at /<svc.FullName>/<method> via the IR-translation layer.
+	grpcOpts = append(grpcOpts, gw.ControlPlaneServerOptions()...)
 	grpcOpts = append(grpcOpts, grpc.UnknownServiceHandler(gw.GRPCUnknownHandler()))
 	srv := grpc.NewServer(grpcOpts...)
 	cpv1.RegisterControlPlaneServer(srv, gw.ControlPlane())

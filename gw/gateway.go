@@ -507,6 +507,10 @@ type config struct {
 	// clusterReplicas is the KV bucket replica policy. "" → odd.
 	clusterReplicas ClusterReplicas
 
+	// controlPlaneMaxMsg bounds a control plane message and each
+	// registered schema (size_limits.go). 0 → DefaultControlPlaneMaxMessageBytes.
+	controlPlaneMaxMsg int
+
 	// clusterAutoFinalize raises the cluster feature level as soon as
 	// every live peer supports it (WithClusterAutoFinalize).
 	clusterAutoFinalize bool

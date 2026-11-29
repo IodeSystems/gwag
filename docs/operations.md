@@ -132,6 +132,22 @@ entry's delete marker, so routing has no gap.
 `/api/admin/peers` drops a dead peer when its peers entry expires
 (30 s TTL); the drain status's live-peer set follows the same delete.
 
+## Registration size limits
+
+Each limit on the registration path is a setting or is refused up
+front with an error that names the size and the limit.
+
+| Limit | Default | Where | What happens above it |
+|---|---|---|---|
+| Control plane gRPC message | 64 MiB | `--control-plane-max-msg-bytes` (`gwag up`, `gwag`, example gateway), `WithControlPlaneMaxMessageBytes`; the gRPC server takes it from `Gateway.ControlPlaneServerOptions()` | gRPC answers `ResourceExhausted` with both sizes ("received message larger than max (N vs. M)"). The Go, TypeScript and Python registration clients return it instead of retrying. gRPC's own default is 4 MiB: an embedding gateway that builds its server without `ControlPlaneServerOptions()` keeps that. |
+| One binding's schema (proto source and imports, OpenAPI spec, GraphQL introspection the gateway fetched) | same setting | every `Register`, profile pull included | `InvalidArgument`: "schema is N bytes, above the limit of M bytes". |
+| NATS `max_payload` | 1 MiB | NATS server | From cluster feature level 3 schemas go to the `gwag-slot-schemas` object store in chunks; registry values and slot log entries carry only the object name. Below level 3 a registry value carries the schema: one that would not fit is refused (`InvalidArgument` naming the size and `max_payload`). |
+| Fetched profile or spec | 16 MiB | `profile.MaxSpecBytes` (profile pull, `gwag ctl services check`) | "larger than 16777216 bytes". |
+
+The TypeScript (`@connectrpc/connect-node`, about 4 GiB) and Python
+(`grpclib`, none) clients have no lower send limit of their own; the
+Go client sends up to 2 GiB.
+
 ## Schema quarantine
 
 A registration is checked before it is accepted: its namespace is

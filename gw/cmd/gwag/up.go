@@ -40,6 +40,7 @@ func upCmd(args []string) int {
 	fs := flag.NewFlagSet("up", flag.ContinueOnError)
 	httpAddr := fs.String("addr", ":8080", "HTTP listen address")
 	cpAddr := fs.String("control-plane", ":50090", "Control-plane gRPC listen address")
+	cpMaxMsg := fs.Int("control-plane-max-msg-bytes", gateway.DefaultControlPlaneMaxMessageBytes, "Largest control plane message (a Register with its schemas) and largest schema of one binding, in bytes; gRPC alone allows 4 MiB")
 	natsListen := fs.String("nats-listen", ":14222", "Embedded NATS client listen address")
 	natsCluster := fs.String("nats-cluster", ":14248", "Embedded NATS cluster route address")
 	var natsPeers peerList
@@ -162,6 +163,7 @@ func upCmd(args []string) int {
 		gateway.WithAllowTier(tiers...),
 		gateway.WithCluster(cluster),
 		gateway.WithClusterReplicas(replicaPolicy),
+		gateway.WithControlPlaneMaxMessageBytes(*cpMaxMsg),
 		gateway.WithAdminDataDir(dir),
 		gateway.WithEnvironment(*environment),
 		gateway.WithPublicServices(strings.Split(*publicServices, ",")...),
@@ -242,7 +244,7 @@ func upCmd(args []string) int {
 	if err != nil {
 		log.Fatalf("listen control plane: %v", err)
 	}
-	srv := grpc.NewServer(grpc.UnknownServiceHandler(gw.GRPCUnknownHandler()))
+	srv := grpc.NewServer(append(gw.ControlPlaneServerOptions(), grpc.UnknownServiceHandler(gw.GRPCUnknownHandler()))...)
 	cpv1.RegisterControlPlaneServer(srv, gw.ControlPlane())
 	go func() {
 		log.Printf("control plane listening on %s", *cpAddr)

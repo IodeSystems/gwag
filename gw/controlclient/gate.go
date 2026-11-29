@@ -225,10 +225,19 @@ const (
 // reachable now" (retry) rather than "request refused" (return).
 func retryable(err error) bool {
 	switch status.Code(err) {
-	case codes.Unavailable, codes.DeadlineExceeded, codes.ResourceExhausted, codes.Aborted:
+	case codes.Unavailable, codes.DeadlineExceeded, codes.Aborted:
 		return true
+	case codes.ResourceExhausted:
+		// gRPC refuses a message above the server's limit with
+		// ResourceExhausted too; the same request fails again.
+		return !tooLarge(err)
 	}
 	return false
+}
+
+// tooLarge reports a gRPC "message larger than max" refusal.
+func tooLarge(err error) bool {
+	return strings.Contains(status.Convert(err).Message(), "larger than max")
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

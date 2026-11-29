@@ -414,4 +414,3 @@ func (g *Gateway) registryBackedLocked() map[poolKey]bool {
 	}
 	return out
 }
-

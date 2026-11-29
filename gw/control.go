@@ -425,6 +425,9 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 	if err := caller.cover(cp.gw, bindingNS); err != nil {
 		return nil, err
 	}
+	if err := cp.gw.checkSchemaSizes(prep); err != nil {
+		return nil, err
+	}
 	// Shadow messages are checked against gwag's registry. A
 	// difference is a warning; the registration goes on.
 	shadowWarn := cp.gw.checkShadows(ctx, prep)

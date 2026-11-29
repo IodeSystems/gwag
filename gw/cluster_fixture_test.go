@@ -184,7 +184,7 @@ func newSharedClusterNode(t *testing.T, cl *Cluster, opts ...Option) *clusterNod
 	if err != nil {
 		t.Fatalf("cp listen: %v", err)
 	}
-	grpcSrv := grpc.NewServer()
+	grpcSrv := grpc.NewServer(gw.ControlPlaneServerOptions()...)
 	cpv1.RegisterControlPlaneServer(grpcSrv, gw.ControlPlane())
 	go func() { _ = grpcSrv.Serve(cpLis) }()
 	t.Cleanup(grpcSrv.Stop)

@@ -148,6 +148,10 @@ _RETRYABLE = {Status.UNAVAILABLE, Status.DEADLINE_EXCEEDED, Status.RESOURCE_EXHA
 
 def _retryable(err: BaseException) -> bool:
     if isinstance(err, GRPCError):
+        # gRPC refuses a message above the server's limit with
+        # RESOURCE_EXHAUSTED too; the same request fails again.
+        if err.status is Status.RESOURCE_EXHAUSTED and "larger than max" in (err.message or ""):
+            return False
         return err.status in _RETRYABLE
     return isinstance(err, OSError | StreamTerminatedError | TimeoutError)
 

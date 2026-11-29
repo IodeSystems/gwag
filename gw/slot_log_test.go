@@ -188,6 +188,7 @@ func TestSlotLog_LateJoinerSameVerdict(t *testing.T) {
 	forceFullResolve(c.gw)
 	waitQuarantined(t, c.gw, "gq/v1")
 }
+
 // Quarantine fallback: an unstable swap that clashes in a way the
 // check cannot see is the one quarantined: its log entry comes after
 // the slot it clashes with, on every node, a late joiner included.
@@ -239,6 +240,7 @@ func TestSlotLog_SwapClashQuarantinesNewcomer(t *testing.T) {
 	forceFullResolve(c.gw)
 	waitQuarantined(t, c.gw, "shop/unstable")
 }
+
 // Standalone: local registration order. shop first, so gq is
 // quarantined, and a rebuild from scratch agrees (sorted order would
 // keep gq).
@@ -255,6 +257,7 @@ func TestSlotLog_StandaloneRegistrationOrder(t *testing.T) {
 	forceFullResolve(gw)
 	waitQuarantined(t, gw, "gq/v1")
 }
+
 // A slot that moves before one it clashes with (its log entry arrived
 // after the registry put) displaces it: the pass over the candidates
 // alone would keep the later one, and verdictHoldsLocked sends the
@@ -280,6 +283,7 @@ func TestSlotLog_EarlierCandidateDisplacesLater(t *testing.T) {
 		t.Fatalf("shop query: %s, want %s", got, want)
 	}
 }
+
 // The other way: the slot a quarantined one clashed with moves after
 // it (a swap, or its log entry moved). The quarantined one is not known to
 // fail any more; it is kept and the moved one is quarantined.
@@ -301,6 +305,7 @@ func TestSlotLog_PredecessorMovesAfter(t *testing.T) {
 	gw.mu.Unlock()
 	waitQuarantined(t, gw, "gq/v1")
 }
+
 // clashProtos returns two protos whose types both render as
 // P<i>_V1_Thing (col.v1.Thing / col.V1_Thing in checkGoodProto /
 // checkBadProto): the registration check refuses the second.
@@ -321,6 +326,7 @@ func noQuarantine(t *testing.T, nodes ...*clusterNode) {
 		}
 	}
 }
+
 // Two nodes register clashing services at the same moment: one is
 // accepted, the other refused with InvalidArgument, and no node
 // quarantines anything.

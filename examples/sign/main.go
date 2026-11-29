@@ -104,7 +104,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("listen control plane: %v", err)
 	}
-	cpSrv := grpc.NewServer()
+	cpSrv := grpc.NewServer(gw.ControlPlaneServerOptions()...)
 	cpv1.RegisterControlPlaneServer(cpSrv, gw.ControlPlane())
 	go func() {
 		log.Printf("control plane listening on %s", controlAddr)

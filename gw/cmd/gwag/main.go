@@ -218,6 +218,7 @@ func runGateway() {
 	flag.Var(&graphqls, "graphql", "[NS@]URL — downstream GraphQL endpoint, introspected at boot (repeatable)")
 	addr := flag.String("addr", ":8080", "HTTP listen address")
 	cpAddr := flag.String("control-plane", "", "Control-plane gRPC listen address (e.g. :50090); empty = no runtime registration")
+	cpMaxMsg := flag.Int("control-plane-max-msg-bytes", gateway.DefaultControlPlaneMaxMessageBytes, "Largest control plane message (a Register with its schemas) and largest schema of one binding, in bytes; gRPC alone allows 4 MiB")
 	allowTier := flag.String("allow-tier", "unstable,stable,vN", "Comma-separated tiers accepted by this gateway (subset of unstable,stable,vN); production deployments restrict to \"stable,vN\" or \"vN\"")
 	adminDataDir := flag.String("admin-data-dir", "", "Directory under which the gateway persists (and reloads) its boot admin token; empty = in-memory only. Set a writable path so 'gwag ctl sign --gateway --bearer $(cat <dir>/admin-token)' works against this gateway instead of local --secret signing.")
 	environment := flag.String("environment", "", "Environment name this gateway belongs to (e.g. dev, staging, prod); a label shown by the admin API and UI")
@@ -256,6 +257,7 @@ func runGateway() {
 		gwOpts = append(gwOpts, gateway.WithRequireAppKeys())
 	}
 	gwOpts = append(gwOpts, inFlags.options()...)
+	gwOpts = append(gwOpts, gateway.WithControlPlaneMaxMessageBytes(*cpMaxMsg))
 	gw := gateway.New(gwOpts...)
 	for _, p := range protos {
 		opts := []gateway.ServiceOption{gateway.To(p.addr)}
@@ -304,7 +306,7 @@ func runGateway() {
 		if err != nil {
 			log.Fatalf("listen control plane: %v", err)
 		}
-		cpSrv = grpc.NewServer(grpc.UnknownServiceHandler(gw.GRPCUnknownHandler()))
+		cpSrv = grpc.NewServer(append(gw.ControlPlaneServerOptions(), grpc.UnknownServiceHandler(gw.GRPCUnknownHandler()))...)
 		cpv1.RegisterControlPlaneServer(cpSrv, gw.ControlPlane())
 		go func() {
 			log.Printf("control plane listening on %s", *cpAddr)

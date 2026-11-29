@@ -138,13 +138,12 @@ const registerTimeout = 10000;
 const waitLogEvery = 30000;
 
 function retryable(err: unknown): boolean {
-  const code = ConnectError.from(err).code;
-  return (
-    code === Code.Unavailable ||
-    code === Code.DeadlineExceeded ||
-    code === Code.ResourceExhausted ||
-    code === Code.Aborted
-  );
+  const ce = ConnectError.from(err);
+  const code = ce.code;
+  // gRPC refuses a message above the server's limit with
+  // ResourceExhausted too; the same request fails again.
+  if (code === Code.ResourceExhausted) return !ce.rawMessage.includes("larger than max");
+  return code === Code.Unavailable || code === Code.DeadlineExceeded || code === Code.Aborted;
 }
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
