@@ -112,23 +112,27 @@ func startExpiryCluster(t *testing.T) []*expiryNode {
 	// The move to R3 finished: a leader and two current followers.
 	// A kill during the reconfiguration leaves the stream without a
 	// leader.
-	// The slot claims too: Register reads them (slot_claims_register.go).
-	waitUntilErr(t, 60*time.Second, "registry, peers and slot claims streams settled at R3", func() error {
+	// The slot log streams too: Register appends to the log.
+	waitUntilErr(t, 60*time.Second, "registry, peers and slot log streams settled at R3", func() error {
 		pt := nodes[0].gw.peers
-		for _, kv := range []jetstream.KeyValue{pt.reg, pt.peers, pt.claims} {
+		for _, name := range []string{"KV_" + registryBucketName, "KV_" + peersBucketName, slotLogStream, "OBJ_" + slotSchemasBucket} {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			st, err := kv.Status(ctx)
+			stream, err := pt.js.Stream(ctx, name)
+			var info *jetstream.StreamInfo
+			if err == nil {
+				info, err = stream.Info(ctx)
+			}
 			cancel()
 			if err != nil {
-				return err
+				return fmt.Errorf("%s: %w", name, err)
 			}
-			si := st.(*jetstream.KeyValueBucketStatus).StreamInfo()
+			si := info
 			if si.Cluster == nil || si.Cluster.Leader == "" || si.Cluster.Desired != nil || len(si.Cluster.Replicas) != 2 {
-				return fmt.Errorf("%s: cluster %+v", kv.Bucket(), si.Cluster)
+				return fmt.Errorf("%s: cluster %+v", name, si.Cluster)
 			}
 			for _, p := range si.Cluster.Replicas {
 				if !p.Current {
-					return fmt.Errorf("%s: replica %s not current", kv.Bucket(), p.Name)
+					return fmt.Errorf("%s: replica %s not current", name, p.Name)
 				}
 			}
 		}

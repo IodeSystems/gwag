@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/grpc/credentials/insecure"
 
 	cpv1 "github.com/iodesystems/gwag/v2/gw/proto/controlplane/v1"
@@ -128,10 +129,11 @@ func TestClusterNoQuorum_SurvivorKeepsRouting(t *testing.T) {
 	if len(errs) == 0 {
 		t.Fatalf("no Register call finished")
 	}
-	// At levelSlotClaims the claim write fails first (Unavailable).
+	// At levelSlotLog the schema object, registry and log writes
+	// answer Unavailable, so the client retries.
 	for i, err := range errs {
-		if err == nil || !strings.Contains(err.Error(), "kv put") && !strings.Contains(err.Error(), "slot claims") {
-			t.Fatalf("Register %d without a JetStream quorum: %v, want a kv put or slot claims error", i, err)
+		if status.Code(err) != codes.Unavailable {
+			t.Fatalf("Register %d without a JetStream quorum: %v, want Unavailable", i, err)
 		}
 	}
 	t.Logf("%d Register calls without quorum, all refused: %v", len(errs), errs[0])

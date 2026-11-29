@@ -181,6 +181,27 @@ func (r *reconciler) handlePut(ctx context.Context, ns, ver, replicaID string, r
 
 	g := r.gw
 
+	// Slot log (slot_log.go): a value whose schema the log has not
+	// accepted is recorded, not joined. A value that names its schema
+	// object gets the schema from it.
+	unaccepted := false
+	if l := g.slotLogActive(); l != nil {
+		if v.SchemaRef != "" {
+			b, err := l.blob(ctx, v.SchemaRef)
+			if err != nil {
+				g.cfg.cluster.Server.Warnf("reconciler: %s: schema object %s: %v", replicaKey(ns, ver, replicaID), v.SchemaRef, err)
+				unaccepted = true
+			} else {
+				b.fill(&v)
+			}
+		}
+		if !unaccepted {
+			g.mu.Lock()
+			unaccepted = !l.valueAcceptedLocked(poolKey{namespace: ns, version: ver}, &v)
+			g.mu.Unlock()
+		}
+	}
+
 	// Start gate: every value is recorded (admin listing, cycle
 	// check, cross-node readiness); a waiting one is not joined. Any
 	// change can open the gate for a waiter, so kick the gate loop.
@@ -199,6 +220,7 @@ func (r *reconciler) handlePut(ctx context.Context, ns, ver, replicaID string, r
 		waiting:    v.Waiting,
 		vstat:      v.verifyStatus(),
 		red:        !v.Waiting && v.unroutable(),
+		unaccepted: unaccepted,
 	})
 	g.mu.Unlock()
 	if waiting {
@@ -303,6 +325,14 @@ func (r *reconciler) handleDelete(ns, ver, replicaID string) {
 		g.mu.Unlock()
 		return
 	}
+	g.mu.Unlock()
+	r.removeJoined(ns, ver, replicaID)
+}
+
+// removeJoined takes replicaID out of its slot's pool or source.
+func (r *reconciler) removeJoined(ns, ver, replicaID string) {
+	g := r.gw
+	g.mu.Lock()
 	key := poolKey{namespace: ns, version: ver}
 	// Slot kind decides which removal path applies — the slot is the
 	// source of truth, so a single switch replaces the previous "look
@@ -432,5 +462,48 @@ func (r *reconciler) releaseConn(addr string) {
 	if c.refs <= 0 {
 		_ = c.pool.Close()
 		delete(r.conns, addr)
+	}
+}
+
+// reapplyLogSlot brings key's instances in line with the slot log:
+// a joined instance whose schema is not the accepted one leaves its
+// pool and is kept as unaccepted; an unaccepted one whose schema the
+// log accepted is joined (its registry value read again).
+func (r *reconciler) reapplyLogSlot(ctx context.Context, key poolKey) {
+	g := r.gw
+	l := g.slotLogActive()
+	if l == nil {
+		return
+	}
+	var unjoin, rejoin []*gateInstance
+	var rejoinIDs []string
+	g.mu.Lock()
+	cur := l.acceptedLocked(key)
+	for id, inst := range g.gate.instances {
+		if inst.key != key || inst.replicaID == "" {
+			continue
+		}
+		match := cur != nil && inst.hash == cur.hash
+		switch {
+		case !inst.unaccepted && !match:
+			inst.unaccepted, inst.waiting = true, true
+			unjoin = append(unjoin, inst)
+		case inst.unaccepted && match:
+			rejoin = append(rejoin, inst)
+			rejoinIDs = append(rejoinIDs, id)
+		}
+	}
+	g.mu.Unlock()
+	for _, inst := range unjoin {
+		r.removeJoined(key.namespace, key.version, inst.replicaID)
+	}
+	for i, inst := range rejoin {
+		kctx, cancel := kvCtx(ctx)
+		e, err := r.kv.Get(kctx, rejoinIDs[i])
+		cancel()
+		if err != nil {
+			continue
+		}
+		r.handlePut(ctx, key.namespace, key.version, inst.replicaID, e.Value())
 	}
 }

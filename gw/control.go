@@ -455,18 +455,37 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 	// were still up. The registration is not in cp.regs until its
 	// keys are stored, so nothing else sees it half done.
 	if clusterKV != nil {
-		// At levelSlotClaims the check runs against the committed
-		// claims and the claims are written with the stream sequence
-		// it saw (admitClaimed): of two clashing registrations one
-		// is refused. tx rolls the claims back if the registry put
-		// fails.
+		// At levelSlotLog the schema objects are stored first, the
+		// registry values name them, and the slot log decides
+		// (slot_log.go): the entry is appended after the registry
+		// keys are written, and the Register answers with the
+		// verdict. Below it each node checks against the slots it
+		// holds and the registry values carry the schemas.
 		var (
 			waiting []bool
-			tx      *claimTxn
+			names   []string
 		)
-		if claimsKV := cp.gw.slotClaimsKV(); claimsKV != nil && cp.gw.clusterFeatureOn(levelSlotClaims) {
-			tx, waiting, err = cp.admitClaimed(ctx, claimsKV, prep)
+		slog := cp.gw.slotLogActive()
+		if slog != nil {
+			// Every write and the wait for the verdict share one
+			// budget that ends before the client's deadline, so a
+			// cluster without quorum answers Unavailable instead of
+			// the client timing out.
+			var cancel context.CancelFunc
+			ctx, cancel = slotLogBudget(ctx)
+			defer cancel()
+			if names, err = slog.putBlobs(ctx, prep); err != nil {
+				return nil, err
+			}
+			cp.mu.Lock()
+			cp.gw.mu.Lock()
+			waiting, err = cp.gw.admitGateLocked(prep)
+			cp.gw.mu.Unlock()
+			cp.mu.Unlock()
 		} else {
+			if err = cp.gw.checkRegistryValueSizes(prep); err != nil {
+				return nil, err
+			}
 			cp.mu.Lock()
 			cp.gw.mu.Lock()
 			waiting, err = cp.gw.admitLocked(prep)
@@ -499,6 +518,9 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 				val.setVerify(p.vstat)
 			}
 			switch {
+			case slog != nil:
+				val.SchemaRef = names[i]
+				val.GraphQLEndpoint = p.graphqlEndpoint
 			case p.isGraphQL:
 				val.GraphQLEndpoint = p.graphqlEndpoint
 				val.GraphQLIntrospection = p.graphqlIntrospection
@@ -511,7 +533,6 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 			b, mErr := json.Marshal(val)
 			if mErr != nil {
 				cp.deleteKVKeys(ctx, clusterKV, kvKeys)
-				tx.rollback(ctx)
 				return nil, fmt.Errorf("controlplane: marshal kv value: %w", mErr)
 			}
 			// Two call timeouts: room for kvPutRetry to retry a put
@@ -522,7 +543,9 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 			kcancel()
 			if pErr != nil {
 				cp.deleteKVKeys(ctx, clusterKV, kvKeys)
-				tx.rollback(ctx)
+				if slog != nil {
+					return nil, status.Errorf(codes.Unavailable, "controlplane: kv put: %v; retry", pErr)
+				}
 				return nil, fmt.Errorf("controlplane: kv put: %w", pErr)
 			}
 			kvKeys = append(kvKeys, registryKeyRef{
@@ -533,12 +556,19 @@ func (cp *controlPlane) Register(ctx context.Context, req *cpv1.RegisterRequest)
 			})
 			bindings = append(bindings, &regBinding{prep: p, waiting: waiting[i], kvIdx: i, val: val, nextProbe: cp.gw.nextProbeAfter(p.vstat)})
 		}
-		// A binding that found its claim unchanged wrote none; a
-		// swap or a claim removal that landed since makes it stale.
-		if vErr := tx.verify(ctx); vErr != nil {
-			cp.deleteKVKeys(ctx, clusterKV, kvKeys)
-			tx.rollback(ctx)
-			return nil, vErr
+		if slog != nil {
+			seq, verdict, lErr := slog.registerEntry(ctx, id, prep, names)
+			if lErr != nil || verdict != nil {
+				cp.deleteKVKeys(context.WithoutCancel(ctx), clusterKV, kvKeys)
+				if lErr != nil {
+					return nil, lErr
+				}
+				return nil, status.Errorf(codes.InvalidArgument, "controlplane: %v", verdict)
+			}
+			slog.healBlobs(ctx, prep, names)
+			for _, b := range bindings {
+				b.logSeq = seq
+			}
 		}
 		reg := &registration{
 			id:       id,
@@ -740,6 +770,20 @@ func (cp *controlPlane) Heartbeat(ctx context.Context, req *cpv1.HeartbeatReques
 		return &cpv1.HeartbeatResponse{Ok: false}, nil
 	}
 	reg.lastBeatMs.Store(time.Now().UnixMilli())
+
+	// The slot log removed a slot this registration was accepted for
+	// (its replicas were gone a while): not ok, so the client
+	// registers again and the log takes the slot back.
+	if slog := cp.gw.slotLogActive(); slog != nil {
+		cp.mu.Lock()
+		cp.gw.mu.Lock()
+		removed := slog.removedFromLogLocked(reg)
+		cp.gw.mu.Unlock()
+		cp.mu.Unlock()
+		if removed {
+			return &cpv1.HeartbeatResponse{Ok: false}, nil
+		}
+	}
 
 	// Cluster mode: refresh each KV entry's TTL by re-Putting the same
 	// JSON value. Best-effort: the in-memory regs map still has the

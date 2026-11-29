@@ -147,7 +147,6 @@ func resetSharedCluster(t *testing.T) {
 			usageBucketName,
 			pulledBucketName,
 			adminSessionsBucketName,
-			slotClaimsBucketName,
 		} {
 			kv, err := cl.JS.KeyValue(jsCtx, bucket)
 			if err != nil {
@@ -157,6 +156,13 @@ func resetSharedCluster(t *testing.T) {
 			_ = kv.Delete(jsCtx, bucket, jetstream.LastRevision(0))
 			_ = cl.JS.DeleteKeyValue(jsCtx, bucket)
 		}
+	}
+	for _, cl := range []*Cluster{clusterA, clusterB} {
+		if cl == nil || cl.JS == nil {
+			continue
+		}
+		_ = cl.JS.DeleteStream(jsCtx, slotLogStream)
+		_ = cl.JS.DeleteObjectStore(jsCtx, slotSchemasBucket)
 	}
 	// Brief pause to let JetStream settle after bucket deletion.
 	time.Sleep(200 * time.Millisecond)

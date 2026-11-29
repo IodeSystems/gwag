@@ -66,6 +66,10 @@ type gateInstance struct {
 	// its replicas are flagged and it is reported WAITING.
 	vstat verifyStatus
 	red   bool
+
+	// unaccepted: the slot log has not accepted this instance's
+	// schema (slot_log.go). Not joined, whatever passed before.
+	unaccepted bool
 }
 
 // gateState is the gateway's start-gate bookkeeping. instances is
@@ -107,7 +111,9 @@ func (g *Gateway) setGateInstanceLocked(id string, inst *gateInstance) bool {
 		g.gate.instances = map[string]*gateInstance{}
 	}
 	prev := g.gate.instances[id]
-	if prev != nil && !prev.waiting {
+	if inst.unaccepted {
+		inst.waiting = true
+	} else if prev != nil && !prev.waiting && !prev.unaccepted {
 		inst.waiting = false
 	}
 	g.gate.instances[id] = inst
@@ -461,6 +467,10 @@ type regBinding struct {
 	// probe time, and red = joined, then failed verification.
 	nextProbe time.Time
 	red       bool
+
+	// logSeq is the slot log entry that accepted the binding (cluster
+	// at levelSlotLog); 0 otherwise.
+	logSeq uint64
 }
 
 func (p *preparedBinding) key() poolKey {
@@ -494,11 +504,32 @@ func (g *Gateway) admitLocked(prep []preparedBinding) ([]bool, error) {
 	if err := g.checkPreparedLocked(prep); err != nil {
 		return nil, err
 	}
+	return g.gateWaitingLocked(prep), nil
+}
+
+// admitGateLocked is admitLocked without the schema check: at
+// levelSlotLog the slot log decides (slot_log.go). Caller holds g.mu.
+func (g *Gateway) admitGateLocked(prep []preparedBinding) ([]bool, error) {
+	edges := make([]gateEdges, 0, len(prep))
+	for _, p := range prep {
+		if deps := g.gateDepsLocked(p.manifest, p.key()); len(deps) > 0 {
+			edges = append(edges, gateEdges{from: p.key(), deps: deps})
+		}
+	}
+	if err := g.checkDependencyCycleLocked(edges); err != nil {
+		return nil, err
+	}
+	return g.gateWaitingLocked(prep), nil
+}
+
+// gateWaitingLocked reports per binding whether it must wait. Caller
+// holds g.mu.
+func (g *Gateway) gateWaitingLocked(prep []preparedBinding) []bool {
 	waiting := make([]bool, len(prep))
 	for i, p := range prep {
 		waiting[i] = !p.verified() || !g.depsMetLocked(g.gateDepsLocked(p.manifest, p.key()))
 	}
-	return waiting, nil
+	return waiting
 }
 
 // bindingStatusesLocked reports the gate state of reg's bindings in

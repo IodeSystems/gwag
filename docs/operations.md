@@ -139,17 +139,13 @@ rendered alone and its GraphQL names are compared with the names the
 other namespaces render.
 
 In a cluster at [feature level 3](./cluster.md#feature-levels) the
-check runs against every slot committed in the `gwag-slot-claims`
-bucket: the node waits until it holds them, checks, and writes its
-claim with the stream sequence it checked against. Of two clashing
+[slot log](./cluster.md#feature-levels) runs the check: every node
+applies the registrations in log order against the ones accepted
+before, and the `Register` gets that verdict. Of two clashing
 registrations sent to two nodes at once, one is accepted and the
-other is refused (`InvalidArgument`); a race no longer leaves both
-in and quarantines one. `Register` answers `Unavailable` while the
-claims stream has no leader or the node has not caught up within 5 s,
-and `Aborted` when the slot was swapped or removed during the call;
-the registration clients retry both. Below level 3 each node checks
-against the slots it holds, and two concurrent registrations can both
-pass.
+other is refused (`InvalidArgument`); a race does not leave both in.
+Below level 3 each node checks against the slots it holds, and two
+concurrent registrations can both pass.
 
 Quarantine stays the fallback for what the check does not cover. A
 clash between namespaces that the check cannot see still fails the
@@ -174,19 +170,13 @@ The order decides which of two clashing slots stays: the earlier one.
 - Standalone: local registration order. A swap counts as a new
   registration.
 - Cluster at [feature level 3](./cluster.md#feature-levels): the slot
-  claims in the `gwag-slot-claims` KV bucket. A claim is written when
-  a slot's schema changes (a new slot, an `unstable` swap), not on
-  heartbeats, so its revision is the order of registration in the
-  Raft log. Slots with no registry entry (the gateway's own, and
-  library `Add*` slots) come first, in local order, then claimed slots
-  by revision, then slots with no claim yet, sorted by
-  `(namespace, version)`. The last group is transient: each node
-  creates the missing claim of a slot it holds within about 10 s.
-  The result is the one a pass over every slot in that order gives, so
-  nodes with the same registry and claims quarantine the same slot,
-  including a node that starts later. When the last replica of a slot
-  leaves the registry, its claim is deleted; a later registration of
-  the slot is a new claim.
+  log. Slots with no registry entry (the gateway's own, and library
+  `Add*` slots) come first, in local order, then slots the log
+  accepted, by the entry that set their schema, then registry slots
+  the log does not hold, sorted by `(namespace, version)`. The result
+  is the one a pass over every slot in that order gives, so nodes with
+  the same log quarantine the same slot, including a node that starts
+  later.
 - Cluster below level 3: sorted `(namespace, version)`, per node.
   A node that starts later replays the registry in the order of each
   key's last write (heartbeats rewrite keys), so with two clashing
@@ -212,13 +202,10 @@ it comes back, and reports it in `quarantined_services{kind}`.
 - Stable still points at a quarantined `vN` that advanced it, so the
   namespace has no `stable` field until that slot builds or stable is
   retracted (admin op `retractStable`).
-- In a cluster, quarantine itself is per-node state; only the claims
-  are in the KV.
-- Gaps at level 3: library `AddProto*` / `AddOpenAPI*` / `AddGraphQL` /
-  `AddMCP` slots on a cluster node are local and not claimed (a
-  `Register` on that node checks against them; other nodes do not
-  see them). A binding held in the start gate is claimed, but later
-  registrations are not checked against it until it joins.
+- In a cluster, quarantine itself is per-node state.
+- At level 3 quarantine is left for clashes the check cannot see, and
+  for library `Add*` slots on a cluster node: they are local and not
+  in the slot log, so the log does not check against them.
 
 Two services that declare the same scalar name share one GraphQL
 scalar. gwag does not reconcile their formats. An `x-gwag-scalar`

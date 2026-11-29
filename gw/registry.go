@@ -43,6 +43,12 @@ type registryValue struct {
 	GraphQLEndpoint      string `json:"graphql_endpoint,omitempty"`
 	GraphQLIntrospection []byte `json:"graphql_introspection,omitempty"`
 
+	// SchemaRef names the schema object in gwag-slot-schemas
+	// (slot_log.go) that holds the schema instead of the fields
+	// above. Written from levelSlotLog on; the reconciler fills the
+	// fields from the object.
+	SchemaRef string `json:"schema_ref,omitempty"`
+
 	// Per-binding concurrency caps from the ServiceBinding. Frozen at
 	// first registration so the reconciler can size pool / source
 	// sems consistently across the cluster. 0 → gateway default

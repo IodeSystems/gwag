@@ -74,12 +74,14 @@ type peerTracker struct {
 	// notifications holds the hook-failure notification items
 	// (notification_store.go).
 	notifications jetstream.KeyValue
-	// claims holds the slot claims (slot_claims.go).
-	claims     jetstream.KeyValue
-	claimState claimState
+	// slog is the slot log (slot_log.go).
+	slog *slotLog
 	// buckets is every managed bucket: replicaBuckets and
 	// gwag-schemas (skipped while it does not exist).
 	buckets []string
+	// streams is the stream of every managed bucket ("KV_" + name)
+	// and the slot log's streams.
+	streams []string
 
 	nodeID string
 	self   []byte
@@ -110,8 +112,8 @@ type peerTracker struct {
 	externalsDone     chan struct{}
 	notificationsDone chan struct{}
 	levelDone         chan struct{}
-	claimsDone        chan struct{}
-	claimLoopDone     chan struct{}
+	slogDone          chan struct{}
+	slogLoopDone      chan struct{}
 
 	// currentR is the managed buckets' replica count as last read
 	// from JetStream or applied by this node. replMu serialises the
@@ -216,8 +218,8 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 		return nil, err
 	}
 
-	// Opened at every level; written from levelSlotClaims on.
-	claims, err := openSlotClaimsBucket(ctx, cl.JS, r)
+	// Opened at every level; written from levelSlotLog on.
+	slog, err := openSlotLog(ctx, g, cl.JS, r)
 	if err != nil {
 		return nil, err
 	}
@@ -250,14 +252,19 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 	// gwag-admin-sessions likewise: it exists from
 	// levelAdminSessions on.
 	buckets := append(append([]string(nil), replicaBuckets...), schemasBucketName, adminSessionsBucketName)
+	streams := make([]string, 0, len(buckets)+2)
+	for _, b := range buckets {
+		streams = append(streams, "KV_"+b)
+	}
+	streams = append(streams, slotLogStream, "OBJ_"+slotSchemasBucket)
 
 	// A bucket created during an evacuation can be placed on the
 	// node being evacuated.
 	kctx, kcancel := kvCtx(ctx)
 	evac, _, _ := getEvacuations(kctx, cl.Conn)
 	kcancel()
-	for _, b := range buckets {
-		g.moveOffEvacuating(ctx, cl.JS, "KV_"+b, evac.Peers)
+	for _, st := range streams {
+		g.moveOffEvacuating(ctx, cl.JS, st, evac.Peers)
 	}
 
 	selfBytes, err := json.Marshal(peerEntry{
@@ -286,9 +293,9 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 		appKeys:           appKeys,
 		cluster:           clusterKV,
 		notifications:     notifications,
-		claims:            claims,
-		claimState:        claimState{kick: make(chan struct{}, 1)},
+		slog:              slog,
 		buckets:           buckets,
+		streams:           streams,
 		nodeID:            cl.NodeID,
 		self:              selfBytes,
 		peerTTL:           peerTTL,
@@ -304,8 +311,8 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 		externalsDone:     make(chan struct{}),
 		notificationsDone: make(chan struct{}),
 		levelDone:         make(chan struct{}),
-		claimsDone:        make(chan struct{}),
-		claimLoopDone:     make(chan struct{}),
+		slogDone:          make(chan struct{}),
+		slogLoopDone:      make(chan struct{}),
 	}
 	t.currentR.Store(1)
 	g.mu.Lock()
@@ -338,8 +345,8 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 		close(t.externalsDone)
 		close(t.notificationsDone)
 		close(t.levelDone)
-		close(t.claimsDone)
-		close(t.claimLoopDone)
+		close(t.slogDone)
+		close(t.slogLoopDone)
 		return nil, err
 	}
 
@@ -349,16 +356,17 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 		return fail(fmt.Errorf("put self: %w", err))
 	}
 
-	// The claims before the registry: a node's first build orders
-	// by them (slot_claims.go).
-	claimsW, err := t.loadSlotClaims(tctx)
-	if err != nil {
+	// The slot log before the registry: the reconciler joins only
+	// what the log accepted (slot_log.go).
+	slog.onChange = t.noteLogChange
+	if err := slog.start(tctx, t.slogDone); err != nil {
+		// start closes slogDone only once its goroutine ran.
+		t.slogDone = nil
 		return fail(err)
 	}
 
 	rec, err := g.startReconciler(tctx, reg, registryTTL)
 	if err != nil {
-		_ = claimsW.Stop()
 		return fail(fmt.Errorf("start reconciler: %w", err))
 	}
 	t.rec = rec
@@ -372,8 +380,7 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 	go t.externalsWatchLoop(tctx)
 	go t.notificationsWatchLoop(tctx)
 	go t.levelWatchLoop(tctx)
-	go t.claimsWatchLoop(tctx, claimsW)
-	go t.claimLoop(tctx)
+	go t.slotLogLoop(tctx)
 	g.limits.bindCluster(tctx, cl.Conn, cl.NodeID, limitsKV)
 	if schemas != nil {
 		g.sr.bindCluster(schemas)
@@ -539,7 +546,6 @@ var replicaBuckets = []string{
 	quotaCountersBucketName,
 	usageBucketName,
 	pulledBucketName,
-	slotClaimsBucketName,
 }
 
 // reconcileReplicas raises every managed bucket and event stream to
@@ -588,8 +594,8 @@ func (t *peerTracker) syncReplicasLocked(ctx context.Context) int {
 // managed buckets that exist.
 func (t *peerTracker) appliedReplicas(ctx context.Context) (int, error) {
 	low := 0
-	for _, b := range t.buckets {
-		cfg, err := readStreamConfig(ctx, t.js, "KV_"+b)
+	for _, b := range t.streams {
+		cfg, err := readStreamConfig(ctx, t.js, b)
 		if err != nil {
 			return 0, fmt.Errorf("%s: %w", b, err)
 		}
@@ -627,14 +633,14 @@ func (t *peerTracker) setReplicas(ctx context.Context, r int, lower bool) error 
 		leader = func() bool { return true }
 	}
 	var firstErr error
-	for _, b := range t.buckets {
+	for _, b := range t.streams {
 		// A raise on a node that is not the meta leader takes seconds
 		// per bucket; an evacuation recorded meanwhile stops the rest
 		// (reconcileReplicas checked only before the first).
 		if !lower && t.evacuating(c) {
 			return errRaiseHeld
 		}
-		_, err := applyStream(c, t.js, "KV_"+b, leader, func(cur *jetstream.StreamConfig) (jetstream.StreamConfig, bool) {
+		_, err := applyStream(c, t.js, b, leader, func(cur *jetstream.StreamConfig) (jetstream.StreamConfig, bool) {
 			if cur == nil {
 				return jetstream.StreamConfig{}, false
 			}
@@ -858,11 +864,26 @@ func (t *peerTracker) stop() {
 	if t.levelDone != nil {
 		<-t.levelDone
 	}
-	if t.claimsDone != nil {
-		<-t.claimsDone
+	if t.slogDone != nil {
+		<-t.slogDone
 	}
-	if t.claimLoopDone != nil {
-		<-t.claimLoopDone
+	if t.slogLoopDone != nil {
+		<-t.slogLoopDone
 	}
 	t.rec.stop()
+}
+
+// noteLogChange queues the slots an applied slot log entry changed;
+// slotLogLoop brings their instances in line (reapplyLogSlot).
+func (t *peerTracker) noteLogChange(keys []poolKey) {
+	l := t.slog
+	l.rmu.Lock()
+	if l.changed == nil {
+		l.changed = map[poolKey]bool{}
+	}
+	for _, k := range keys {
+		l.changed[k] = true
+	}
+	l.rmu.Unlock()
+	l.kickLoop()
 }

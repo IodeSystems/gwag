@@ -31,14 +31,14 @@ import (
 // builds, not n.
 //
 // With a resolution order (standalone, or a cluster at
-// levelSlotClaims) the verdict must be the one a pass over every slot
+// levelSlotLog) the verdict must be the one a pass over every slot
 // in order gives, whatever this node saw first. verdictHoldsLocked
 // checks that (one build per quarantined slot that comes before a
 // non-candidate); when it does not hold, the pass runs again over
 // every slot from the first candidate on.
 //
 // The order: standalone, local registration order; a cluster at
-// levelSlotClaims, the slot claims (slot_claims.go), so every node
+// levelSlotLog, the slot log (slot_log.go), so every node
 // reaches the same verdict; a cluster below it, sorted (namespace,
 // version), and a node that saw the slots arrive in another order can
 // reach another verdict.
@@ -130,9 +130,9 @@ func (g *Gateway) buildServedLocked() (*schemaBuild, error) {
 	cand := func(k poolKey) bool { return g.changedSlots[k] || g.isQuarantinedLocked(k) }
 	var (
 		cands []poolKey
-		order []poolKey // resolution order; nil below levelSlotClaims
+		order []poolKey // resolution order; nil below levelSlotLog
 	)
-	if g.cfg.cluster != nil && !g.clusterFeatureOn(levelSlotClaims) {
+	if g.cfg.cluster != nil && !g.clusterFeatureOn(levelSlotLog) {
 		for k := range g.slots {
 			if cand(k) {
 				cands = append(cands, k)

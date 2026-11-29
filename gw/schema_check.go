@@ -48,32 +48,51 @@ type schemaNameIndex struct {
 // markNamesDirtyLocked records that ns's rendered names may have
 // changed (a slot of ns was baked, released or its stable vN moved).
 // Caller holds g.mu.
-func (g *Gateway) markNamesDirtyLocked(ns string) {
-	if g.names.dirty == nil {
-		g.names.dirty = map[string]bool{}
+func (g *Gateway) markNamesDirtyLocked(ns string) { g.names.markDirty(ns) }
+
+// checkView is the slot set a registration check runs against: the
+// gateway's own (liveView), or the accepted state of the slot log
+// (slot_log.go). stableVN is the stable vN per namespace the render
+// uses.
+type checkView struct {
+	slots    map[poolKey]*slot
+	names    *schemaNameIndex
+	stableVN map[string]int
+}
+
+// liveView is the slots this node holds. Caller holds g.mu.
+func (g *Gateway) liveView() checkView {
+	return checkView{slots: g.slots, names: &g.names, stableVN: g.stableVN}
+}
+
+func (idx *schemaNameIndex) markDirty(ns string) {
+	if idx.dirty == nil {
+		idx.dirty = map[string]bool{}
 	}
-	g.names.dirty[ns] = true
+	idx.dirty[ns] = true
 }
 
 // refreshNamesLocked re-renders the namespaces marked dirty and
 // updates the index. The first call indexes every namespace. A
 // namespace that does not render alone keeps the names it had.
 // Caller holds g.mu.
-func (g *Gateway) refreshNamesLocked() {
-	idx := &g.names
+func (g *Gateway) refreshNamesLocked() { g.refreshViewNamesLocked(g.liveView()) }
+
+func (g *Gateway) refreshViewNamesLocked(v checkView) {
+	idx := v.names
 	if !idx.init {
 		idx.init = true
 		idx.byNS = map[string]map[string]string{}
 		idx.names = map[string]map[string]map[string]bool{}
-		for k := range g.slots {
-			g.markNamesDirtyLocked(k.namespace)
+		for k := range v.slots {
+			idx.markDirty(k.namespace)
 		}
 	}
 	if len(idx.dirty) == 0 {
 		return
 	}
 	groups := map[string]map[poolKey]*slot{}
-	for k, s := range g.slots {
+	for k, s := range v.slots {
 		if idx.dirty[k.namespace] && s.ir != nil {
 			if groups[k.namespace] == nil {
 				groups[k.namespace] = map[poolKey]*slot{}
@@ -84,7 +103,7 @@ func (g *Gateway) refreshNamesLocked() {
 	for ns := range idx.dirty {
 		var names map[string]string
 		if group := groups[ns]; len(group) > 0 {
-			n, err := g.renderNamesLocked(ns, group, g.stableVN[ns])
+			n, err := g.renderNamesLocked(ns, group, v.stableVN[ns])
 			if err != nil {
 				continue
 			}
@@ -145,11 +164,11 @@ func (idx *schemaNameIndex) clash(name, id string, skip map[string]bool) string 
 	return hit[0]
 }
 
-// namespaceSlotsLocked returns the live slots of ns with baked IR.
-// Caller holds g.mu.
-func (g *Gateway) namespaceSlotsLocked(ns string) map[poolKey]*slot {
+// namespaceSlots returns the slots of ns with baked IR in v. Caller
+// holds g.mu.
+func (v checkView) namespaceSlots(ns string) map[poolKey]*slot {
 	out := map[poolKey]*slot{}
-	for k, s := range g.slots {
+	for k, s := range v.slots {
 		if k.namespace == ns && s.ir != nil {
 			out[k] = s
 		}
@@ -260,10 +279,15 @@ func (g *Gateway) checkCandidateLocked(kind slotKind, key poolKey, deprecation s
 // different type by another namespace or by another candidate
 // namespace. Caller holds g.mu.
 func (g *Gateway) checkSchemaLocked(cands ...*slot) error {
+	return g.checkViewLocked(g.liveView(), cands...)
+}
+
+// checkViewLocked is checkSchemaLocked against v. Caller holds g.mu.
+func (g *Gateway) checkViewLocked(v checkView, cands ...*slot) error {
 	if len(cands) == 0 {
 		return nil
 	}
-	g.refreshNamesLocked()
+	g.refreshViewNamesLocked(v)
 	stable := g.effectiveAllowedTiers().Stable
 	groups := map[string]map[poolKey]*slot{}
 	stableVN := map[string]int{}
@@ -271,8 +295,8 @@ func (g *Gateway) checkSchemaLocked(cands ...*slot) error {
 		g.bakeSlotIRLocked(c)
 		ns := c.key.namespace
 		if groups[ns] == nil {
-			groups[ns] = g.namespaceSlotsLocked(ns)
-			stableVN[ns] = g.stableVN[ns]
+			groups[ns] = v.namespaceSlots(ns)
+			stableVN[ns] = v.stableVN[ns]
 		}
 		groups[ns][c.key] = c
 		// The registration advances stable to its vN; render the
@@ -305,7 +329,7 @@ func (g *Gateway) checkSchemaLocked(cands ...*slot) error {
 		sort.Strings(keys)
 		for _, name := range keys {
 			id := names[name]
-			other := g.names.clash(name, id, skip)
+			other := v.names.clash(name, id, skip)
 			if other == "" {
 				other = checked.clash(name, id, nil)
 			}

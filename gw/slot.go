@@ -127,7 +127,7 @@ type slot struct {
 	channelBindings []ir.ChannelBinding
 
 	// seq is g.slotSeq when the slot was created or swapped in: the
-	// local registration order (slot_claims.go).
+	// local registration order (slot_log_register.go, slotOrderLocked).
 	seq uint64
 }
 
@@ -280,6 +280,12 @@ func (g *Gateway) nextSlotSeqLocked() uint64 {
 // existing bindings (if any) are skipped so an unstable swap doesn't
 // self-conflict on a pattern it already declares.
 func (g *Gateway) checkCrossSlotBindingsLocked(key poolKey, bindings []ir.ChannelBinding) error {
+	return checkCrossSlotBindings(g.slots, key, bindings)
+}
+
+// checkCrossSlotBindings is checkCrossSlotBindingsLocked against
+// slots.
+func checkCrossSlotBindings(slots map[poolKey]*slot, key poolKey, bindings []ir.ChannelBinding) error {
 	if len(bindings) == 0 {
 		return nil
 	}
@@ -291,7 +297,7 @@ func (g *Gateway) checkCrossSlotBindingsLocked(key poolKey, bindings []ir.Channe
 			channels[b.Channel] = struct{}{}
 		}
 	}
-	for otherKey, other := range g.slots {
+	for otherKey, other := range slots {
 		if otherKey == key {
 			continue
 		}

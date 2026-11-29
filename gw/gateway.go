@@ -327,14 +327,8 @@ type Gateway struct {
 	quarantined  map[poolKey]quarantinedSlot
 
 	// slotSeq numbers slot creations and swaps (slot.seq): the local
-	// registration order. slotClaims is the claim of each slot in
-	// the gwag-slot-claims bucket (slot_claims.go), cluster only;
-	// claimsSeq the highest claims stream sequence this node has
-	// applied. They order quarantine and gate Register. Caller holds
-	// g.mu.
-	slotSeq    uint64
-	slotClaims map[poolKey]slotClaim
-	claimsSeq  uint64
+	// registration order quarantine uses. Caller holds g.mu.
+	slotSeq uint64
 
 	// channelBindingIndex aggregates channel→payload-type bindings
 	// across all slots. Rebuilt on every assembleLocked; atomic-

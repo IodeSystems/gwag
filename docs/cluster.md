@@ -381,18 +381,54 @@ session cookies and the revocation cutoffs
 ([admin-auth.md](./admin-auth.md#sso)). Below it, SSO sign-in is
 refused with a message that names the level.
 
-Level 3 orders [schema quarantine](./operations.md#schema-quarantine)
-by slot claims, so every node quarantines the same slots. The
-`gwag-slot-claims` bucket (no TTL, opened at every level) holds one
-key per slot, `slot.<ns>.<ver>`, with the slot's kind and schema
-hash. A `Register` creates it for a new slot and updates it for an
-`unstable` swap, with the stream sequence its registration check ran
-against, so of two clashing registrations one is refused; heartbeats,
-the start gate and verification do not write it. While the bucket has
-no leader, `Register` answers `Unavailable`. Below level 3 nothing is written and each node orders the
-slots by `(namespace, version)`. The finalize claims the slots that
-exist, in the order kept slots then quarantined ones, each sorted, so
-a node keeps the slots it served before the raise.
+Level 3 adds the slot log. Which schema each slot has is decided by
+a state machine on the Raft log, not by the registry:
+
+- The `GWAG_SLOTLOG` stream (subjects `gwag.slotlog.e` for entries,
+  `gwag.slotlog.snap` for snapshots) holds one entry per `Register`:
+  each binding's namespace, version, kind, schema hash and schema
+  object. The schema bytes are in the `gwag-slot-schemas` object
+  store, named by the SHA-256 of the content; registry values and log
+  entries carry the name only.
+- Every node applies the entries in stream order and accepts or
+  refuses each one with the registration check, against the slots the
+  entries before it accepted. The receiving node answers the
+  `Register` with that verdict: OK, or `InvalidArgument`. Of two
+  clashing registrations sent to two nodes at once, the later entry is
+  refused. A node that joins later replays the log and reaches the
+  same verdicts.
+- The verdict depends on the log and on the node's config. Transforms
+  (`Use`) and allowed tiers must be the same on every node. Library
+  `Add*` slots are local to their node and not in the log; the log
+  does not check against them (a clash with one falls to quarantine
+  on that node). Deprecations and the stable KV do not count: a
+  namespace's stable version is its highest accepted `vN`.
+- A slot is served when the log accepted it and the registry holds a
+  live replica with the accepted schema hash. A replica with another
+  hash (an `unstable` slot swapped since) is listed as waiting and not
+  joined.
+- When no live replica of an accepted slot is left (the last one
+  deregistered or expired, or none was written), a node appends a
+  remove entry. It takes effect unless the slot was registered again
+  after the point that node had read, so removes from several nodes
+  are harmless. A registration whose slot was removed gets
+  `ok: false` on its next heartbeat and registers again.
+- Compaction: every 512 entries the JetStream leader writes a
+  snapshot of the accepted state (an object) and purges the entries
+  before the previous snapshot. A node starts from the latest
+  snapshot. Schema objects that no remaining entry or snapshot names
+  and that are older than 10 minutes are deleted.
+- `Register` answers `Unavailable` (the clients retry) when the schema
+  object, the registry key or the entry cannot be written, or the
+  entry is not applied on the node before the request deadline (no
+  quorum).
+
+Below level 3 the registry values carry the schemas and each node
+checks a `Register` against the slots it holds. The stream and the
+object store are created at every level and written from level 3.
+The finalize appends an entry for every slot the registry holds,
+kept slots first, then quarantined ones, each sorted, so a node keeps
+the slots it served before the raise.
 
 ```
 $ gwag ctl peer list --gateway localhost:51094

@@ -157,8 +157,8 @@ func (t *peerTracker) replicaTarget() int {
 // gateway does not manage are left out: it does not raise them.
 func (t *peerTracker) streamsBelowTarget(ctx context.Context, target int) ([]string, error) {
 	managed := map[string]bool{}
-	for _, b := range t.buckets {
-		managed["KV_"+b] = true
+	for _, b := range t.streams {
+		managed[b] = true
 	}
 	st := &t.gw.eventStreams
 	st.mu.Lock()
