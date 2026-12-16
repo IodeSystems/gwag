@@ -1,6 +1,6 @@
 module github.com/iodesystems/gwag/v2
 
-go 1.27.0
+go 1.27.5
 
 require (
 	connectrpc.com/connect v1.21.1
