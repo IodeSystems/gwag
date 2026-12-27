@@ -9,6 +9,10 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+## v2.12.0 — 2026-12-27
+
+A light gat core: gRPC moves to `gw/gat/grpcgat`, proto ingest to `gw/ir/irproto`, and OpenAPI reads through the stdlib model `gw/ir/oas` (kin-openapi only in `gw/ir/oaskin`), so `gw/gat` links 233 packages, not 408. Breaks stable symbols in a minor release (see Migration and `docs/stability.md`). Also settable WebSocket deadlines, an embedder-owned origin check and `StrictRegister`.
+
 ### Added
 - gat WebSocket settings (experimental), for `{prefix}/graphql` and `{prefix}/_gat/subscribe`: `Gateway.WSInitTimeout(d)` (connection_init deadline, default 3s), `WSWriteTimeout(d)` (per write, default 5s), `WSOriginPatterns(patterns...)` (origins accepted besides Host), `WSSkipOriginCheck(bool)` (any origin, for an embedder that checks it first). Defaults unchanged. Docs: [`docs/gat.md`](./docs/gat.md#streams-sse-graphql-subscriptions-grpc-server-streams).
 - gat `Gateway.StrictRegister(bool)` (experimental): `Register`, `RegisterSSE` or `Subscribe` after the schema is built panics, naming the operation, instead of serving REST only. Default off.
