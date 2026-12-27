@@ -192,7 +192,7 @@ v1.Register(apiV1, g, &v1.API{Store: store, DiscountSunset: sunset})
 gat.RegisterHumaVersion(apiV1, g, "v1")
 gat.RegisterHumaVersion(apiV2, g, "v2")
 gat.RegisterHuma(apiV2, g, "/api")
-gat.RegisterGRPC(mux, g, "/api/grpc")
+grpcgat.Register(mux, g, "/api/grpc")
 ```
 
 Register each version with gwag as its own registration, so one line

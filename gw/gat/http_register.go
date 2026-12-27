@@ -2,8 +2,18 @@ package gat
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 )
+
+// HandleMux is the minimal mux surface RegisterHTTP (and
+// grpcgat.Register) writes to. Stdlib *http.ServeMux satisfies it;
+// chi/gorilla/etc. do too.
+//
+// Stability: stable
+type HandleMux interface {
+	Handle(pattern string, handler http.Handler)
+}
 
 // RegisterHTTP mounts gat's HTTP endpoints on a plain mux under
 // prefix. It is the standalone counterpart to RegisterHuma /

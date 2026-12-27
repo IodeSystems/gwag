@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // appendMessage hand-writes proto wire format. Wire bugs are the quiet
 // kind — output that still parses but means something else — so every

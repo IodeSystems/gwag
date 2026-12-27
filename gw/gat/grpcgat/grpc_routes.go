@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // Host routes: methods a host serves on gat's gRPC ingress besides
 // gat's own operations. gat owns the transports (Connect, gRPC and
@@ -26,12 +26,12 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
-// GRPCRoute is one method a host serves on gat's gRPC ingress (see
+// Route is one method a host serves on gat's gRPC ingress (see
 // SetGRPCRoutes). Set Unary for a unary method, Stream for a
 // server-streaming one.
 //
 // Stability: experimental
-type GRPCRoute struct {
+type Route struct {
 	// Method names the procedure (/package.Service/Method) and gives
 	// the request and response types.
 	Method protoreflect.MethodDescriptor
@@ -52,20 +52,20 @@ type GRPCRoute struct {
 	// call) is left to the garbage collector instead.
 	Release func(proto.Message)
 
-	// Data is handed to the PreCall hook as GRPCCall.Data. gat does
+	// Data is handed to the PreCall hook as Call.Data. gat does
 	// not read it.
 	Data any
 }
 
-// GRPCCall describes a gRPC call to the PreCall hook.
+// Call describes a gRPC call to the PreCall hook.
 //
 // Stability: experimental
-type GRPCCall struct {
+type Call struct {
 	// Procedure is /package.Service/Method.
 	Procedure string
 	// Streaming is set for a server-streaming call.
 	Streaming bool
-	// Data is the host route's GRPCRoute.Data; nil for gat's own
+	// Data is the host route's Route.Data; nil for gat's own
 	// operations.
 	Data any
 }
@@ -76,7 +76,7 @@ type GRPCCall struct {
 // gets that error, its code from ErrorCode, and only done runs.
 //
 // Stability: experimental
-type CallHook func(ctx context.Context, call GRPCCall) (context.Context, func(context.Context), error)
+type CallHook func(ctx context.Context, call Call) (context.Context, func(context.Context), error)
 
 // PreCall sets a hook that runs for every gRPC, gRPC-Web and Connect
 // call (gat's own operations and host routes) once the request message
@@ -87,22 +87,22 @@ type CallHook func(ctx context.Context, call GRPCCall) (context.Context, func(co
 // Returns g for chaining.
 //
 // Stability: experimental
-func (g *Gateway) PreCall(fn CallHook) *Gateway {
-	g.preCall = fn
-	return g
+func (srv *Server) PreCall(fn CallHook) *Server {
+	srv.preCall = fn
+	return srv
 }
 
-// hostRoute is a GRPCRoute ready to serve.
+// hostRoute is a Route ready to serve.
 type hostRoute struct {
-	GRPCRoute
-	call     GRPCCall
+	Route
+	call     Call
 	requests *sync.Pool   // request messages of Method.Input()
 	connect  http.Handler // the route over Connect, gRPC and gRPC-Web
 }
 
-// grpcRouteTable is one SetGRPCRoutes generation: immutable once
+// routeTable is one SetGRPCRoutes generation: immutable once
 // stored.
-type grpcRouteTable struct {
+type routeTable struct {
 	routes map[string]*hostRoute // by procedure
 }
 
@@ -114,11 +114,11 @@ type grpcRouteTable struct {
 // stay. Safe to call while serving.
 //
 // Stability: experimental
-func (g *Gateway) SetGRPCRoutes(routes []GRPCRoute) error {
-	t := &grpcRouteTable{routes: make(map[string]*hostRoute, len(routes))}
+func (srv *Server) SetRoutes(routes []Route) error {
+	t := &routeTable{routes: make(map[string]*hostRoute, len(routes))}
 	for _, r := range routes {
 		if r.Method == nil {
-			return errors.New("gat: GRPCRoute without a Method")
+			return errors.New("gat: Route without a Method")
 		}
 		md := r.Method
 		proc := "/" + string(md.Parent().FullName()) + "/" + string(md.Name())
@@ -135,14 +135,14 @@ func (g *Gateway) SetGRPCRoutes(routes []GRPCRoute) error {
 		}
 		in := md.Input()
 		hr := &hostRoute{
-			GRPCRoute: r,
-			call:      GRPCCall{Procedure: proc, Streaming: md.IsStreamingServer(), Data: r.Data},
-			requests:  &sync.Pool{New: func() any { return dynamicpb.NewMessage(in) }},
+			Route:    r,
+			call:     Call{Procedure: proc, Streaming: md.IsStreamingServer(), Data: r.Data},
+			requests: &sync.Pool{New: func() any { return dynamicpb.NewMessage(in) }},
 		}
-		hr.connect = g.hostConnectHandler(hr)
+		hr.connect = srv.hostConnectHandler(hr)
 		t.routes[proc] = hr
 	}
-	g.grpcRoutes.Store(t)
+	srv.routes.Store(t)
 	return nil
 }
 
@@ -161,9 +161,9 @@ func (r *hostRoute) putRequest(m *dynamicpb.Message) {
 // needs HTTP/2 (h2c or TLS). An unknown procedure answers 404.
 //
 // Stability: experimental
-func (g *Gateway) GRPCHandler() http.Handler {
+func (srv *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if t := g.grpcRoutes.Load(); t != nil {
+		if t := srv.routes.Load(); t != nil {
 			if hr := t.routes[r.URL.Path]; hr != nil {
 				hr.connect.ServeHTTP(w, r)
 				return
@@ -177,16 +177,16 @@ func (g *Gateway) GRPCHandler() http.Handler {
 // grpc.UnknownServiceHandler. An unknown method answers Unimplemented.
 //
 // Stability: experimental
-func (g *Gateway) GRPCStreamHandler() grpc.StreamHandler {
-	return g.serveGRPCStream
+func (srv *Server) StreamHandler() grpc.StreamHandler {
+	return srv.serveGRPCStream
 }
 
-func (g *Gateway) serveGRPCStream(_ any, stream grpc.ServerStream) error {
+func (srv *Server) serveGRPCStream(_ any, stream grpc.ServerStream) error {
 	proc, ok := grpc.MethodFromServerStream(stream)
 	if !ok {
 		return status.Error(codes.Internal, "gat: missing method on stream")
 	}
-	t := g.grpcRoutes.Load()
+	t := srv.routes.Load()
 	if t == nil {
 		return status.Error(codes.Unimplemented, "gat: no gRPC routes")
 	}
@@ -204,9 +204,9 @@ func (g *Gateway) serveGRPCStream(_ any, stream grpc.ServerStream) error {
 	}
 	ctx := stream.Context()
 	var done func(context.Context)
-	if g.preCall != nil {
+	if srv.preCall != nil {
 		var err error
-		ctx, done, err = g.preCall(ctx, hr.call)
+		ctx, done, err = srv.preCall(ctx, hr.call)
 		if done != nil {
 			defer done(ctx)
 		}
@@ -246,7 +246,7 @@ type hostResult struct {
 
 func (r *hostResult) ProtoReflect() protoreflect.Message { return r.msg.ProtoReflect() }
 
-func (g *Gateway) hostConnectHandler(hr *hostRoute) http.Handler {
+func (srv *Server) hostConnectHandler(hr *hostRoute) http.Handler {
 	md := hr.Method
 	opts := []connect.HandlerOption{
 		connect.WithSchema(md),
@@ -263,7 +263,7 @@ func (g *Gateway) hostConnectHandler(hr *hostRoute) http.Handler {
 			func(ctx context.Context, req *connect.Request[hostRequest], stream *connect.ServerStream[hostResult]) error {
 				defer hr.putRequest(req.Msg.msg)
 				ctx = withHeaderMetadata(ctx, req.Header())
-				ctx, done, err := g.runPreCall(ctx, hr.call)
+				ctx, done, err := srv.runPreCall(ctx, hr.call)
 				if done != nil {
 					defer done(ctx)
 				}
@@ -281,7 +281,7 @@ func (g *Gateway) hostConnectHandler(hr *hostRoute) http.Handler {
 		func(ctx context.Context, req *connect.Request[hostRequest]) (*connect.Response[hostResult], error) {
 			defer hr.putRequest(req.Msg.msg)
 			ctx = withHeaderMetadata(ctx, req.Header())
-			ctx, done, err := g.runPreCall(ctx, hr.call)
+			ctx, done, err := srv.runPreCall(ctx, hr.call)
 			if done != nil {
 				defer done(ctx)
 			}
@@ -297,11 +297,11 @@ func (g *Gateway) hostConnectHandler(hr *hostRoute) http.Handler {
 }
 
 // runPreCall runs the PreCall hook when one is set.
-func (g *Gateway) runPreCall(ctx context.Context, call GRPCCall) (context.Context, func(context.Context), error) {
-	if g.preCall == nil {
+func (srv *Server) runPreCall(ctx context.Context, call Call) (context.Context, func(context.Context), error) {
+	if srv.preCall == nil {
 		return ctx, nil, nil
 	}
-	return g.preCall(ctx, call)
+	return srv.preCall(ctx, call)
 }
 
 // withHeaderMetadata puts a Connect call's headers on ctx as incoming

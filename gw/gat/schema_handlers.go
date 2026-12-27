@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/IodeSystems/graphql-go/v3"
-	"google.golang.org/protobuf/proto"
 
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -50,7 +50,8 @@ func schemaGraphQLHandler(g *Gateway) http.Handler {
 // (default, `application/protobuf`) so proto-codegen tools can consume
 // the same surface as GraphQL. `?service=` / `?version=` select
 // services (serviceFilter); a deprecated version's file, services and
-// methods carry the deprecated option.
+// methods carry the deprecated option. The FileDescriptorSet comes from
+// gw/gat/grpcgat: without it linked in, the route answers 404.
 func schemaProtoHandler(g *Gateway) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -68,12 +69,11 @@ func schemaProtoHandler(g *Gateway) http.Handler {
 			http.Error(w, "no service matches", http.StatusNotFound)
 			return
 		}
-		fds, err := renderProto(services, deprecations(all))
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+		if gatx.RenderProto == nil {
+			http.Error(w, "proto schema needs gw/gat/grpcgat linked in", http.StatusNotFound)
 			return
 		}
-		out, err := proto.MarshalOptions{Deterministic: true}.Marshal(fds)
+		out, err := gatx.RenderProto(services, deprecations(all))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

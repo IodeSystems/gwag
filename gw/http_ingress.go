@@ -16,7 +16,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -898,12 +898,12 @@ func writeIngressError(w http.ResponseWriter, status int, msg string) {
 }
 
 // writeIngressDispatchError maps a Reject (or arbitrary error) onto an
-// HTTP status through gat.ErrorCode and gat.HTTPStatus, the same
+// HTTP status through grpcgat.ErrorCode and grpcgat.HTTPStatus, the same
 // classification the gRPC ingress uses, so a client sees one code for
 // one failure on every transport. Surfaces RetryAfter as the standard
 // HTTP header when set on the rejection (today only WithQuota does so).
 func writeIngressDispatchError(w http.ResponseWriter, err error) {
-	status := gat.HTTPStatus(gat.ErrorCode(err))
+	status := grpcgat.HTTPStatus(grpcgat.ErrorCode(err))
 	var rej *rejection
 	if errors.As(err, &rej) {
 		// An upstream HTTP status relays as is: mapping it through a

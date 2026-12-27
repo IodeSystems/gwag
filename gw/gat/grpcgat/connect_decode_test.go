@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // The wire decoder replaced proto.Unmarshal into dynamicpb + bindPlan
 // on the binary request path. Same contract as the other walkers: it
@@ -30,6 +30,8 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
@@ -220,7 +222,7 @@ func bothDecodes(t *testing.T, typ reflect.Type, op *ir.Operation, md protorefle
 	msg := dynamicpb.NewMessage(md)
 	slowErr = unmarshalNoPanic(wire, msg)
 	if slowErr == nil {
-		bp := buildBindPlan(typ, op, bodyArgOf(op), md)
+		bp := buildBindPlan(typ, op, gatx.BodyArgOf(op), md)
 		in := reflect.New(typ)
 		if err := bp.bind(in.Elem(), msg); err != nil {
 			t.Fatalf("bind: %v", err)
@@ -640,10 +642,10 @@ func TestDecodePlan_Refuses(t *testing.T) {
 
 	t.Run("input checks", func(t *testing.T) {
 		sd := methodFor(t, "CheckedReq", []*descriptorpb.FieldDescriptorProto{field("limit", 1, ty, false)})
-		if wireDecoderFor(reflect.TypeFor[bindEmbedInput](), irOp(qArg("limit")), &inputCheck{}, sd) != nil {
+		if wireDecoderFor(reflect.TypeFor[bindEmbedInput](), irOp(qArg("limit")), true, sd) != nil {
 			t.Error("decoder formed for an operation with input checks")
 		}
-		if wireDecoderFor(reflect.TypeFor[bindEmbedInput](), irOp(qArg("limit")), nil, sd) == nil {
+		if wireDecoderFor(reflect.TypeFor[bindEmbedInput](), irOp(qArg("limit")), false, sd) == nil {
 			t.Error("no decoder for the same operation without checks")
 		}
 	})
@@ -698,17 +700,17 @@ func methodFor(t *testing.T, name string, fields []*descriptorpb.FieldDescriptor
 func TestDecodePlan_FormsForRealGatOperations(t *testing.T) {
 	mux := http.NewServeMux()
 	api := humago.New(mux, huma.DefaultConfig("Decoded", "1.0.0"))
-	g, err := New()
+	g, err := gat.New()
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	Register(api, g, huma.Operation{OperationID: "getThing", Method: http.MethodGet, Path: "/things/{id}"},
+	gat.Register(api, g, huma.Operation{OperationID: "getThing", Method: http.MethodGet, Path: "/things/{id}"},
 		func(ctx context.Context, in *struct {
 			ID string `path:"id"`
 		}) (*struct{ Body struct{ Name string } }, error) {
 			return nil, nil
 		})
-	Register(api, g, huma.Operation{OperationID: "listThings", Method: http.MethodGet, Path: "/things"},
+	gat.Register(api, g, huma.Operation{OperationID: "listThings", Method: http.MethodGet, Path: "/things"},
 		func(ctx context.Context, in *struct {
 			Limit int `query:"limit"`
 		}) (*struct{ Body struct{ Names []string } }, error) {
@@ -719,17 +721,17 @@ func TestDecodePlan_FormsForRealGatOperations(t *testing.T) {
 		Count int      `json:"count"`
 		Tags  []string `json:"tags"`
 	}
-	Register(api, g, huma.Operation{OperationID: "createThing", Method: http.MethodPost, Path: "/things"},
+	gat.Register(api, g, huma.Operation{OperationID: "createThing", Method: http.MethodPost, Path: "/things"},
 		func(ctx context.Context, in *struct {
 			Dry  bool `query:"dry"`
 			Body createBody
 		}) (*struct{ Body struct{ Name string } }, error) {
 			return nil, nil
 		})
-	if err := RegisterHuma(api, g, "/api"); err != nil {
+	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
-	fds, err := irproto.RenderProtoFiles(g.services)
+	fds, err := irproto.RenderProtoFiles(gatx.Of(g).Services)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -738,11 +740,11 @@ func TestDecodePlan_FormsForRealGatOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	formed := map[string]bool{}
-	for _, c := range g.captured {
+	for _, c := range gatx.Of(g).Ops {
 		files.RangeFiles(func(fd protoreflect.FileDescriptor) bool {
 			for i := 0; i < fd.Services().Len(); i++ {
-				if md := fd.Services().Get(i).Methods().ByName(protoreflect.Name(c.op.OperationID)); md != nil {
-					formed[c.op.OperationID] = wireDecoderFor(c.inputType, c.irOp, c.check, md) != nil
+				if md := fd.Services().Get(i).Methods().ByName(protoreflect.Name(c.IROp.Name)); md != nil {
+					formed[c.IROp.Name] = wireDecoderFor(c.Input, c.IROp, c.Checked, md) != nil
 				}
 			}
 			return true

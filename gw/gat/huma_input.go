@@ -448,3 +448,10 @@ func jsonFieldName(f reflect.StructField) string {
 	}
 	return strings.ToLower(f.Name)
 }
+
+func derefType(t reflect.Type) reflect.Type {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t
+}

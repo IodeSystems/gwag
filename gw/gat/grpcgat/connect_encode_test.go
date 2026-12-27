@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // encodePlan replaced a json.Marshal + protojson.Unmarshal round trip
 // on the Connect response path. Same contract as the inbound walker:

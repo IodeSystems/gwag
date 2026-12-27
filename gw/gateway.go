@@ -26,6 +26,7 @@ import (
 
 	sr "github.com/iodesystems/gwag/v2/events/schemaregistry"
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/internal/gqlguard"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
@@ -225,6 +226,8 @@ type Gateway struct {
 	// and the gRPC routes GRPCUnknownHandler and ConnectHandler serve
 	// (grpc_ingress.go).
 	gql *gat.Gateway
+	// grpcIngress serves gql over gRPC (grpc_ingress.go).
+	grpcIngress *grpcgat.Server
 	// graphqlDone is graphqlRequestDone as a func value, made once.
 	graphqlDone func(context.Context)
 	// grpcDone is grpcUnaryDone as a func value, made once.
@@ -963,7 +966,7 @@ func WithConnectErrorCodes() Option {
 // before v2.11.0: a Reject error carries its upper-case Code name
 // ({"code": "NOT_FOUND"}) and other dispatch errors carry no code.
 // The default is gat's shape, {"status": 404, "code": "not_found"}:
-// the error's gRPC / Connect code in lower case (gat.ErrorCode) and
+// the error's gRPC / Connect code in lower case (grpcgat.ErrorCode) and
 // its HTTP status, the code the gRPC and REST ingresses use for the
 // same error (an upstream 409 is "already_exists", not
 // "INVALID_ARGUMENT"). Errors that carry their own extensions (other
@@ -2643,7 +2646,7 @@ type rejection struct {
 	// relays one; 0 otherwise.
 	status int
 	// cause is the transport error behind an upstream failure, kept
-	// so gat.ErrorCode sees a context deadline or cancellation.
+	// so grpcgat.ErrorCode sees a context deadline or cancellation.
 	cause error
 	// fields are per-field validation failures an upstream reported
 	// in its error body (upstream_fields.go); GraphQL renders them as
@@ -2660,7 +2663,7 @@ func (r *rejection) Error() string { return r.Msg }
 func (r *rejection) Unwrap() error { return r.cause }
 
 // GetStatus is the rejection as an HTTP status: the upstream's, when
-// it relays one, else its Code's. gat.ErrorCode reads it to pick the
+// it relays one, else its Code's. grpcgat.ErrorCode reads it to pick the
 // gRPC code on the gRPC ingress.
 func (r *rejection) GetStatus() int {
 	if r.status != 0 {

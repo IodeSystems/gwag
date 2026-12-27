@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // A Go map on a response body reached the proto renderer with no field type at
@@ -54,7 +55,7 @@ func registerAndMount(t *testing.T, register func(huma.API, *gat.Gateway)) {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
 	// The regression: this compiles the synthesised FileDescriptorSet.
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		t.Fatalf("RegisterGRPC: %v", err)
 	}
 }
@@ -107,7 +108,7 @@ func TestMapFieldStillRendersInGraphQLSDL(t *testing.T) {
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		t.Fatalf("RegisterGRPC: %v", err)
 	}
 	rec := httptest.NewRecorder()

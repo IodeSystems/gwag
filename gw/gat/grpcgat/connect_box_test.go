@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 import (
 	"reflect"

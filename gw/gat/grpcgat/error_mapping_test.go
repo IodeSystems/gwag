@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // Coverage for handlerErrorToConnect — the dispatch path's
 // HTTP-status → Connect-code mapping. Without this, huma 4xx errors

@@ -14,8 +14,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
-	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/compare/gatbench/model"
+	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 type GetProjectInput struct {
@@ -77,7 +78,7 @@ func New() (*http.ServeMux, error) {
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		return nil, err
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		return nil, err
 	}
 	return mux, nil

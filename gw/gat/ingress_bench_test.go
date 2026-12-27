@@ -34,6 +34,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // benchGetProject is the single handler every path below dispatches
@@ -111,7 +112,7 @@ func benchGateway(tb testing.TB) *http.ServeMux {
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		tb.Fatalf("RegisterHuma: %v", err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		tb.Fatalf("RegisterGRPC: %v", err)
 	}
 	return mux

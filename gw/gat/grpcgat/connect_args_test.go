@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // messageToArgs replaced a protojson.Marshal + json.Unmarshal round
 // trip. The replacement is only safe if it produces the same map the

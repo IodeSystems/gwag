@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 import (
 	"bytes"
@@ -16,13 +16,14 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/internal/protocodec"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // ProtoFile compiles the .proto file at path, dials target as the
-// upstream gRPC server, and returns one ServiceRegistration per
+// upstream gRPC server, and returns one gat.ServiceRegistration per
 // service declared in the file. Pass the result to gat.New(...).
 //
 // Imports resolve from the directory containing path; well-known
@@ -32,7 +33,7 @@ import (
 //
 // The dialled connection uses insecure credentials (no TLS). For
 // mTLS or other transport credentials, dial yourself and register
-// via ServiceRegistration.Dispatchers with custom dispatchers — see
+// via gat.ServiceRegistration.Dispatchers with custom dispatchers — see
 // the gat.New godoc for the BYO-IR pattern.
 //
 // One ProtoFile call = one gRPC connection. The connection lives as
@@ -40,7 +41,7 @@ import (
 // Close() hook (the connection is closed when the process exits).
 //
 // Stability: experimental
-func ProtoFile(path string, target string) ([]ServiceRegistration, error) {
+func ProtoFile(path string, target string) ([]gat.ServiceRegistration, error) {
 	fd, err := compileProtoFile(path)
 	if err != nil {
 		return nil, err
@@ -58,7 +59,7 @@ func ProtoFile(path string, target string) ([]ServiceRegistration, error) {
 // resolve automatically.
 //
 // Stability: experimental
-func ProtoSource(entry string, body []byte, imports map[string][]byte, target string) ([]ServiceRegistration, error) {
+func ProtoSource(entry string, body []byte, imports map[string][]byte, target string) ([]gat.ServiceRegistration, error) {
 	fd, err := compileProtoSource(entry, body, imports)
 	if err != nil {
 		return nil, err
@@ -67,9 +68,9 @@ func ProtoSource(entry string, body []byte, imports map[string][]byte, target st
 }
 
 // registrationsForProto turns a compiled FileDescriptor into
-// ServiceRegistration values with proto dispatchers wired to a single
+// gat.ServiceRegistration values with proto dispatchers wired to a single
 // shared *grpc.ClientConn. Caller passes the result to gat.New.
-func registrationsForProto(fd protoreflect.FileDescriptor, target string) ([]ServiceRegistration, error) {
+func registrationsForProto(fd protoreflect.FileDescriptor, target string) ([]gat.ServiceRegistration, error) {
 	services := irproto.IngestProto(fd)
 	if len(services) == 0 {
 		return nil, fmt.Errorf("gat: %s declares no services", fd.Path())
@@ -81,7 +82,7 @@ func registrationsForProto(fd protoreflect.FileDescriptor, target string) ([]Ser
 	}
 
 	defaultNS, defaultVer := splitProtoPackage(string(fd.Package()))
-	regs := make([]ServiceRegistration, 0, len(services))
+	regs := make([]gat.ServiceRegistration, 0, len(services))
 	for _, svc := range services {
 		if svc.Namespace == "" {
 			svc.Namespace = defaultNS
@@ -109,7 +110,7 @@ func registrationsForProto(fd protoreflect.FileDescriptor, target string) ([]Ser
 				outputDesc: md.Output(),
 			}
 		}
-		regs = append(regs, ServiceRegistration{
+		regs = append(regs, gat.ServiceRegistration{
 			Service:     svc,
 			Dispatchers: dispatchers,
 		})
@@ -218,7 +219,7 @@ var protoPackageVersionRE = regexp.MustCompile(`^v\d+$`)
 //   - "a.b.c" → ("a_b_c", "v1")
 //
 // Adopters who need a different mapping override Service.Namespace /
-// Service.Version on the returned ServiceRegistration before passing
+// Service.Version on the returned gat.ServiceRegistration before passing
 // to gat.New.
 func splitProtoPackage(pkg string) (namespace, version string) {
 	if pkg == "" {

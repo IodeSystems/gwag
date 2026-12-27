@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // The binary proto codec gat mounts its Connect handlers with.
 //

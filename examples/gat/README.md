@@ -61,7 +61,7 @@ The wiring at the bottom of `main()`:
 
 ```go
 gat.RegisterHuma(api, g, "/api")    // GraphQL + 3 schema views
-gat.RegisterGRPC(mux, g, "/api/grpc") // connect-go handlers
+grpcgat.Register(mux, g, "/api/grpc") // connect-go handlers
 ```
 
 Try them:

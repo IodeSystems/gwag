@@ -21,6 +21,7 @@ import (
 	"nhooyr.io/websocket"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 type sessionEventsInput struct {
@@ -101,7 +102,7 @@ func newSubscribeGat(t *testing.T) (*httptest.Server, chan sessionEvent, chan st
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		t.Fatalf("RegisterGRPC: %v", err)
 	}
 	srv := httptest.NewServer(mux)

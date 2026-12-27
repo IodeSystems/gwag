@@ -58,3 +58,12 @@ func TestWithStatusExtensions_NilAndIdempotent(t *testing.T) {
 		t.Errorf("403 code = %v; want permission_denied", x["code"])
 	}
 }
+
+// hsErr is an error with an HTTP status (huma's GetStatus shape).
+type hsErr struct {
+	status int
+	msg    string
+}
+
+func (e *hsErr) Error() string  { return e.msg }
+func (e *hsErr) GetStatus() int { return e.status }

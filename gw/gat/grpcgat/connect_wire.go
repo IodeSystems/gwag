@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // Emitting a Connect response straight to proto wire bytes.
 //

@@ -17,6 +17,7 @@ import (
 
 	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -65,7 +66,7 @@ func BenchmarkGatOutbound_Proto(b *testing.B) {
 	greeterv1.RegisterGreeterServiceServer(srv, &protoTestGreeter{})
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, lis.Addr().String())
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, lis.Addr().String())
 	if err != nil {
 		b.Fatal(err)
 	}

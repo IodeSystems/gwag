@@ -15,10 +15,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
-	"github.com/iodesystems/gwag/v2/examples/versioning/internal/api/v1"
-	"github.com/iodesystems/gwag/v2/examples/versioning/internal/api/v2"
+	v1 "github.com/iodesystems/gwag/v2/examples/versioning/internal/api/v1"
+	v2 "github.com/iodesystems/gwag/v2/examples/versioning/internal/api/v2"
 	"github.com/iodesystems/gwag/v2/examples/versioning/internal/domain"
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // Options configures New.
@@ -72,7 +73,7 @@ func New(o Options) (*Service, error) {
 	if err := gat.RegisterHuma(apiV2, g, "/api"); err != nil {
 		return nil, err
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		return nil, err
 	}
 	return &Service{Handler: mux, Gat: g, Store: store}, nil

@@ -30,7 +30,7 @@ func (e *statusExtendedError) GetStatus() int { return e.status }
 func (e *statusExtendedError) Extensions() map[string]any {
 	x := map[string]any{
 		"status": e.status,
-		"code":   httpStatusToConnectCode(e.status).String(),
+		"code":   statusCodeName(e.status),
 	}
 	if len(e.fields) > 0 {
 		// extensions.fields: [{path, message}], path in GraphQL argument
@@ -80,4 +80,39 @@ func withStatusExtensions(err error) error {
 		fields = fe.fieldErrors()
 	}
 	return &statusExtendedError{err: err, status: status, fields: fields}
+}
+
+// statusCodeName is the gRPC / Connect code name (Connect's spelling,
+// e.g. "not_found") for an HTTP status, as in
+// https://connectrpc.com/docs/protocol#error-codes read in reverse.
+// What it cannot classify is "unknown". grpcgat maps statuses with the
+// same table.
+func statusCodeName(status int) string {
+	switch status {
+	case http.StatusBadRequest: // 400
+		return "invalid_argument"
+	case http.StatusUnauthorized: // 401
+		return "unauthenticated"
+	case http.StatusForbidden: // 403
+		return "permission_denied"
+	case http.StatusNotFound, http.StatusGone: // 404, 410
+		return "not_found"
+	case http.StatusConflict: // 409
+		return "already_exists"
+	case http.StatusPreconditionFailed: // 412
+		return "failed_precondition"
+	case http.StatusRequestEntityTooLarge, http.StatusTooManyRequests: // 413, 429
+		return "resource_exhausted"
+	case http.StatusNotImplemented: // 501
+		return "unimplemented"
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout: // 502, 503, 504
+		return "unavailable"
+	}
+	switch {
+	case status >= 500:
+		return "internal"
+	case status >= 400:
+		return "invalid_argument"
+	}
+	return "unknown"
 }

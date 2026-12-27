@@ -2,19 +2,14 @@ package gat
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 
-	"connectrpc.com/connect"
 	"github.com/IodeSystems/graphql-go/v3/gqlerrors"
 	"github.com/danielgtaylor/huma/v2"
-	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
-	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // streamOp is one streaming operation, from RegisterSSE or Subscribe.
@@ -205,57 +200,4 @@ func (d *streamDispatcher) normalize(v any) (any, error) {
 		}
 	}
 	return n, nil
-}
-
-// connectStream builds the gRPC server-stream handler for a streamOp.
-// The run is synchronous here, so the middleware chain wraps the whole
-// stream, as it does over REST.
-func connectStream(g *Gateway, s *streamOp, md protoreflect.MethodDescriptor, procedure string) func(context.Context, *connect.Request[wireRequest], *connect.ServerStream[dynamicpb.Message]) error {
-	bind := newConnectBinder(s.inputType, s.irOp, md)
-	out := md.Output()
-	call := GRPCCall{Procedure: procedure, Streaming: true}
-	return func(ctx context.Context, req *connect.Request[wireRequest], stream *connect.ServerStream[dynamicpb.Message]) error {
-		in, err := bindRequest(req.Msg, bind)
-		if err != nil {
-			return err
-		}
-		if g.preCall != nil {
-			var done func(context.Context)
-			ctx, done, err = g.preCall(withHeaderMetadata(ctx, req.Header()), call)
-			if done != nil {
-				defer done(ctx)
-			}
-			if err != nil {
-				return connectError(err)
-			}
-		}
-		ctx, _ = newScope(ctx, connectInboundRequest(req), false)
-		var args map[string]any
-		if s.check != nil {
-			args = messageToArgs(req.Msg.message())
-		}
-		started := false
-		emit := func(v any) error {
-			body := v
-			if s.union != "" {
-				e, err := s.eventFor(v)
-				if err != nil {
-					return err
-				}
-				// The union renders as a oneof message; select the
-				// member for this event's type.
-				body = map[string]any{irproto.ProtoUnionFieldName(e.schema): v}
-			}
-			msg := dynamicpb.NewMessage(out)
-			if err := jsonToDynamic(body, msg); err != nil {
-				return err
-			}
-			return stream.Send(msg)
-		}
-		err = s.run(ctx, in, args, func() { started = true }, emit)
-		if err == nil || (started && errors.Is(err, context.Canceled)) {
-			return nil
-		}
-		return handlerErrorToConnect(err)
-	}
 }

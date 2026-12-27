@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // bindPlan replaced messageToArgs + bindInput on the Connect request
 // path. Same contract as the other two walkers: it is only safe if it
@@ -26,6 +26,8 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
@@ -140,7 +142,7 @@ func bothPaths(t *testing.T, typ reflect.Type, op *ir.Operation, bodyArg string,
 		t.Fatalf("plan bind: %v", err)
 	}
 	m := reflect.New(typ)
-	if err := bindInput(m.Elem(), op, messageToArgs(msg), bodyArg); err != nil {
+	if err := gatx.BindInput(m.Elem(), op, messageToArgs(msg), bodyArg); err != nil {
 		t.Fatalf("bindInput: %v", err)
 	}
 	return p, m
@@ -378,12 +380,12 @@ func TestBindPlan_FormsForBenchmarkShapes(t *testing.T) {
 func TestBindPlan_FormsForRealGatOperations(t *testing.T) {
 	mux := http.NewServeMux()
 	api := humago.New(mux, huma.DefaultConfig("Planned", "1.0.0"))
-	g, err := New()
+	g, err := gat.New()
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 
-	Register(api, g, huma.Operation{
+	gat.Register(api, g, huma.Operation{
 		OperationID: "getThing",
 		Method:      http.MethodGet,
 		Path:        "/things/{id}",
@@ -397,7 +399,7 @@ func TestBindPlan_FormsForRealGatOperations(t *testing.T) {
 		return nil, nil
 	})
 
-	Register(api, g, huma.Operation{
+	gat.Register(api, g, huma.Operation{
 		OperationID: "listThings",
 		Method:      http.MethodGet,
 		Path:        "/things",
@@ -411,11 +413,11 @@ func TestBindPlan_FormsForRealGatOperations(t *testing.T) {
 		return nil, nil
 	})
 
-	if err := RegisterHuma(api, g, "/api"); err != nil {
+	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
 
-	fds, err := irproto.RenderProtoFiles(g.services)
+	fds, err := irproto.RenderProtoFiles(gatx.Of(g).Services)
 	if err != nil {
 		t.Fatalf("RenderProtoFiles: %v", err)
 	}
@@ -424,9 +426,9 @@ func TestBindPlan_FormsForRealGatOperations(t *testing.T) {
 		t.Fatalf("NewFiles: %v", err)
 	}
 
-	byName := map[string]*capturedOp{}
-	for _, c := range g.captured {
-		byName[c.op.OperationID] = c
+	byName := map[string]*gatx.Op{}
+	for _, c := range gatx.Of(g).Ops {
+		byName[c.IROp.Name] = c
 	}
 
 	planned := map[string]bool{}
@@ -439,7 +441,7 @@ func TestBindPlan_FormsForRealGatOperations(t *testing.T) {
 				if !ok {
 					continue
 				}
-				planned[string(md.Name())] = buildBindPlan(c.inputType, c.irOp, "", md.Input()) != nil
+				planned[string(md.Name())] = buildBindPlan(c.Input, c.IROp, "", md.Input()) != nil
 			}
 		}
 		return true

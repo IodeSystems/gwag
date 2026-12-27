@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // Direct proto → args-map conversion for the Connect/gRPC ingress.
 //

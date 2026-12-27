@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 
-	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/internal/protocodec"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
@@ -27,12 +27,12 @@ import (
 // gRPC ingress runs on gat's (gat.SetGRPCRoutes): gat owns the
 // transports (grpc-go for GRPCUnknownHandler; Connect, gRPC and
 // gRPC-Web for ConnectHandler), the request messages and the error
-// mapping (gat.ErrorCode). gwag supplies the routes, rebuilt on every
+// mapping (grpcgat.ErrorCode). gwag supplies the routes, rebuilt on every
 // assembleLocked, and grpcPreCall, which wraps each call with drain,
 // tracing, metrics, the request log and per-pool backpressure.
 
 // grpcRouteInfo is what grpcPreCall needs to know about a route:
-// carried as gat.GRPCRoute.Data.
+// carried as grpcgat.Route.Data.
 type grpcRouteInfo struct {
 	namespace, version string
 	// bp is the pool's backpressure for unary proto routes; zero (no
@@ -74,7 +74,7 @@ func (g *Gateway) rebuildGRPCIngressLocked() error {
 	headers := g.headerInjectorSnapshot()
 	metrics := g.cfg.metrics
 	bpOpts := g.cfg.backpressure
-	var routes []gat.GRPCRoute
+	var routes []grpcgat.Route
 	// Two slots can declare the same fully-qualified procedure. The
 	// first slot in (namespace, version) order owns it; the rest are
 	// skipped and named in one warning per service. Iterating the
@@ -95,7 +95,7 @@ func (g *Gateway) rebuildGRPCIngressLocked() error {
 	owner := map[string]poolKey{}
 	var cur poolKey
 	warned := map[string]bool{}
-	add := func(r gat.GRPCRoute) {
+	add := func(r grpcgat.Route) {
 		sd := r.Method.Parent().(protoreflect.ServiceDescriptor)
 		path := methodLabel(sd, r.Method)
 		if o, ok := owner[path]; ok {
@@ -138,7 +138,7 @@ func (g *Gateway) rebuildGRPCIngressLocked() error {
 						if disp == nil {
 							continue
 						}
-						add(gat.GRPCRoute{Method: md, Stream: grpcSubscription(disp, md.Output(), false, false), Data: info})
+						add(grpcgat.Route{Method: md, Stream: grpcSubscription(disp, md.Output(), false, false), Data: info})
 						continue
 					}
 					inner := newProtoInvocationHandler(p, sd, md, headers, metrics, bpOpts)
@@ -192,15 +192,15 @@ func (g *Gateway) rebuildGRPCIngressLocked() error {
 		g.addCanonicalArgsGRPCRoutesLocked(add, k, slot.ir, slot.kind == slotKindOpenAPI)
 	}
 
-	return g.gql.SetGRPCRoutes(routes)
+	return g.grpcIngress.SetRoutes(routes)
 }
 
 // grpcUnaryRoute serves a unary method with a chained Handler. The
 // handler's response comes from acquireDynamicMessage; gat hands it
 // back through Release once encoded.
-func grpcUnaryRoute(md protoreflect.MethodDescriptor, h Handler, info *grpcRouteInfo) gat.GRPCRoute {
+func grpcUnaryRoute(md protoreflect.MethodDescriptor, h Handler, info *grpcRouteInfo) grpcgat.Route {
 	out := md.Output()
-	return gat.GRPCRoute{
+	return grpcgat.Route{
 		Method: md,
 		Unary: func(ctx context.Context, req *dynamicpb.Message) (proto.Message, error) {
 			return h(ctx, req)
@@ -225,7 +225,7 @@ func grpcUnaryRoute(md protoreflect.MethodDescriptor, h Handler, info *grpcRoute
 // args); a downstream-GraphQL subscription needs the selection AST,
 // which a gRPC request does not carry, so those stay skipped. Caller
 // holds g.mu.
-func (g *Gateway) addCanonicalArgsGRPCRoutesLocked(add func(gat.GRPCRoute), key poolKey, services []*ir.Service, streams bool) {
+func (g *Gateway) addCanonicalArgsGRPCRoutesLocked(add func(grpcgat.Route), key poolKey, services []*ir.Service, streams bool) {
 	for _, svc := range services {
 		fds, err := irproto.RenderProtoFiles([]*ir.Service{svc})
 		if err != nil || fds == nil || len(fds.File) == 0 {
@@ -255,7 +255,7 @@ func (g *Gateway) addCanonicalArgsGRPCRoutesLocked(add func(gat.GRPCRoute), key 
 						continue
 					}
 					if md.IsStreamingServer() {
-						add(gat.GRPCRoute{Method: md, Stream: grpcSubscription(disp, md.Output(), isSynthResponseWrapper(md.Output()), true), Data: noRouteInfo})
+						add(grpcgat.Route{Method: md, Stream: grpcSubscription(disp, md.Output(), isSynthResponseWrapper(md.Output()), true), Data: noRouteInfo})
 						continue
 					}
 					// A path a proto slot already serves keeps that route.
@@ -398,7 +398,7 @@ func (g *Gateway) GRPCUnknownHandler() grpc.StreamHandler {
 			return status.Errorf(codes.Internal, "ingress: assemble: %v", err)
 		}
 	}
-	return g.instrumentGRPC(g.gql.GRPCStreamHandler())
+	return g.instrumentGRPC(g.grpcIngress.StreamHandler())
 }
 
 // ConnectHandler serves the routes GRPCUnknownHandler serves over
@@ -414,7 +414,7 @@ func (g *Gateway) ConnectHandler() http.Handler {
 			http.Error(w, "ingress: assemble: "+err.Error(), http.StatusInternalServerError)
 		})
 	}
-	return g.instrument(ingConnect, true, g.gql.GRPCHandler())
+	return g.instrument(ingConnect, true, g.grpcIngress.Handler())
 }
 
 // ensureAssembled builds the first schema (and with it the gRPC
@@ -432,7 +432,7 @@ func (g *Gateway) ensureAssembled() error {
 // Unavailable while draining, then the ingress span and inject cache;
 // for unary calls also the dispatch accumulator and the pool's
 // backpressure slot. grpcUnaryDone / grpcStreamDone finish the call.
-func (g *Gateway) grpcPreCall(ctx context.Context, call gat.GRPCCall) (context.Context, func(context.Context), error) {
+func (g *Gateway) grpcPreCall(ctx context.Context, call grpcgat.Call) (context.Context, func(context.Context), error) {
 	if g.draining.Load() {
 		if rc := recFromCtx(ctx); rc != nil {
 			rc.tm.reject(rc.ingress, "draining")

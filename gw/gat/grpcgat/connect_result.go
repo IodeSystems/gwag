@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // The value gat hands connect as a Connect/gRPC response.
 //

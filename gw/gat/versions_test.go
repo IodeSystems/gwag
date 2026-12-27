@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // shop is a service with two versions in one process: v2 has the
@@ -109,7 +110,7 @@ func newVersionedShop(t *testing.T, configure func(*gat.Gateway), v2opts ...gat.
 	if err := gat.RegisterHuma(api2, g, "/api"); err != nil {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		t.Fatalf("RegisterGRPC: %v", err)
 	}
 	srv := httptest.NewUnstartedServer(h2c.NewHandler(mux, &http2.Server{}))

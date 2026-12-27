@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // Direct proto → huma-input binding for the Connect/gRPC ingress.
 //
@@ -37,6 +37,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
@@ -108,7 +109,7 @@ func buildBindPlan(inputType reflect.Type, op *ir.Operation, bodyArg string, md 
 	// fallback.
 	tagLookup := map[string][]int{}
 	var bodyIdx []int
-	collect(inputType, nil, tagLookup, &bodyIdx)
+	gatx.Collect(inputType, nil, tagLookup, &bodyIdx)
 
 	argByName := make(map[string]*ir.Arg, len(op.Args))
 	for _, a := range op.Args {
@@ -322,7 +323,7 @@ func (p *bindPlan) bind(in reflect.Value, msg *dynamicpb.Message) error {
 		if !msg.Has(f.fd) {
 			continue
 		}
-		dst, err := fieldByPath(in, f.path)
+		dst, err := gatx.FieldByPath(in, f.path)
 		if err != nil {
 			return fmt.Errorf("arg %q: %w", f.fd.Name(), err)
 		}
@@ -331,7 +332,7 @@ func (p *bindPlan) bind(in reflect.Value, msg *dynamicpb.Message) error {
 		}
 	}
 	if p.body != nil && msg.Has(p.body.fd) {
-		dst, err := fieldByPath(in, p.body.path)
+		dst, err := gatx.FieldByPath(in, p.body.path)
 		if err != nil {
 			return fmt.Errorf("body: %w", err)
 		}
@@ -352,7 +353,7 @@ func (sb *structBind) apply(dst reflect.Value, m protoreflect.Message) error {
 		if !m.Has(f.fd) {
 			continue
 		}
-		target, err := fieldByPath(dst, f.idx)
+		target, err := gatx.FieldByPath(dst, f.idx)
 		if err != nil {
 			return fmt.Errorf("field %q: %w", f.fd.Name(), err)
 		}

@@ -11,6 +11,7 @@ import (
 	oteltrace "go.opentelemetry.io/otel/trace"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // newGraphQLIngress builds the gat gateway that serves Handler. gat
@@ -38,8 +39,6 @@ func (g *Gateway) newGraphQLIngress() *gat.Gateway {
 		// gwag has always answered a client's complete with one.
 		EchoComplete(true).
 		PreRequest(g.graphqlPreRequest).
-		// The gRPC ingress (grpc_ingress.go) runs on gat too.
-		PreCall(g.grpcPreCall).
 		WSUpgrade(g.graphqlWSUpgrade).
 		ParseContentType(contentTypeMultipartForm, cfg.uploadLimit, parseMultipartRequest).
 		ParseContentType(contentTypeGraphQL, cfg.maxRequestBytes, parseGraphQLBody).
@@ -54,6 +53,8 @@ func (g *Gateway) newGraphQLIngress() *gat.Gateway {
 			}
 		}))
 	}
+	// The gRPC ingress (grpc_ingress.go) runs on gat too.
+	g.grpcIngress = grpcgat.New(gg).PreCall(g.grpcPreCall)
 	return gg
 }
 

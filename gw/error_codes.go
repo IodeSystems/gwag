@@ -5,8 +5,7 @@ import (
 	"time"
 
 	"github.com/IodeSystems/graphql-go/v3/gqlerrors"
-
-	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // connectCodedError gives a resolver error gat's GraphQL extensions
@@ -27,13 +26,13 @@ func (e *connectCodedError) GetStatus() int {
 	if errors.As(e.err, &se) {
 		return se.GetStatus()
 	}
-	return gat.HTTPStatus(gat.ErrorCode(e.err))
+	return grpcgat.HTTPStatus(grpcgat.ErrorCode(e.err))
 }
 
 func (e *connectCodedError) Extensions() map[string]any {
 	ext := map[string]any{
 		"status": e.GetStatus(),
-		"code":   gat.ErrorCode(e.err).String(),
+		"code":   grpcgat.ErrorCode(e.err).String(),
 	}
 	var rej *rejection
 	if errors.As(e.err, &rej) {

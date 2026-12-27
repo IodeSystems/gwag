@@ -23,6 +23,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -90,7 +91,7 @@ func newByoGat(t *testing.T, spec, baseURL string) (*gat.Gateway, *httptest.Serv
 	if err := gat.RegisterHTTP(mux, g, "/api"); err != nil {
 		t.Fatal(err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewUnstartedServer(h2c.NewHandler(mux, &http2.Server{}))
@@ -234,10 +235,10 @@ func TestBYOOpenAPI_ErrorStatus(t *testing.T) {
 			if ge, ok := err.(*gqlerrors.Error); ok {
 				err = ge.OriginalError
 			}
-			if got := gat.ErrorCode(err); got != want.conn {
+			if got := grpcgat.ErrorCode(err); got != want.conn {
 				t.Fatalf("ErrorCode = %v, want %v", got, want.conn)
 			}
-			if got := gat.HTTPStatus(gat.ErrorCode(err)); got != want.status {
+			if got := grpcgat.HTTPStatus(grpcgat.ErrorCode(err)); got != want.status {
 				t.Fatalf("HTTPStatus = %d, want %d", got, want.status)
 			}
 		})

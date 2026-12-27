@@ -26,6 +26,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -40,7 +41,7 @@ func main() {
 
 	var regs []gat.ServiceRegistration
 
-	protoRegs, err := gat.ProtoFile(*protoFile, *protoTarget)
+	protoRegs, err := grpcgat.ProtoFile(*protoFile, *protoTarget)
 	if err != nil {
 		log.Fatalf("gat-gateway: proto %s: %v", *protoFile, err)
 	}

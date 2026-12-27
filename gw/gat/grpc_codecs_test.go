@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 type widgetInput struct {
@@ -59,7 +60,7 @@ func TestGRPCIngress_RequestAcrossCodecs(t *testing.T) {
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		t.Fatalf("RegisterGRPC: %v", err)
 	}
 	srv := httptest.NewUnstartedServer(h2c.NewHandler(mux, &http2.Server{}))

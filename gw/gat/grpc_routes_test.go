@@ -30,6 +30,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // routeService is a hand-built descriptor: Hello (unary), Watch
@@ -75,9 +76,9 @@ func respWith(md protoreflect.MethodDescriptor, greeting string) *dynamicpb.Mess
 
 // helloRoutes greets with prefix + name (+ the x-who header when sent),
 // streams three greetings on Watch, and counts released responses.
-func helloRoutes(sd protoreflect.ServiceDescriptor, prefix string, released *atomic.Int32) []gat.GRPCRoute {
+func helloRoutes(sd protoreflect.ServiceDescriptor, prefix string, released *atomic.Int32) []grpcgat.Route {
 	hello, watch := sd.Methods().ByName("Hello"), sd.Methods().ByName("Watch")
-	return []gat.GRPCRoute{
+	return []grpcgat.Route{
 		{
 			Method: hello,
 			Data:   "hello-data",
@@ -115,13 +116,13 @@ type statusErr struct {
 func (e *statusErr) Error() string  { return e.msg }
 func (e *statusErr) GetStatus() int { return e.status }
 
-func startGRPCRoutes(t *testing.T, g *gat.Gateway) (grpcConn *grpc.ClientConn, connectURL string) {
+func startGRPCRoutes(t *testing.T, g *grpcgat.Server) (grpcConn *grpc.ClientConn, connectURL string) {
 	t.Helper()
 	lis, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := grpc.NewServer(grpc.UnknownServiceHandler(g.GRPCStreamHandler()))
+	srv := grpc.NewServer(grpc.UnknownServiceHandler(g.StreamHandler()))
 	go func() { _ = srv.Serve(lis) }()
 	t.Cleanup(srv.Stop)
 	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -131,7 +132,7 @@ func startGRPCRoutes(t *testing.T, g *gat.Gateway) (grpcConn *grpc.ClientConn, c
 	t.Cleanup(func() { _ = conn.Close() })
 
 	mux := http.NewServeMux()
-	mux.Handle("/rpc/", http.StripPrefix("/rpc", g.GRPCHandler()))
+	mux.Handle("/rpc/", http.StripPrefix("/rpc", g.Handler()))
 	hs := httptest.NewUnstartedServer(h2c.NewHandler(mux, &http2.Server{}))
 	hs.EnableHTTP2 = true
 	hs.Start()
@@ -169,8 +170,8 @@ func TestGRPCRoutes_AllTransports(t *testing.T) {
 	sd := routeService(t)
 	hello, watch := sd.Methods().ByName("Hello"), sd.Methods().ByName("Watch")
 	var released atomic.Int32
-	g := mustNewGat(t)
-	if err := g.SetGRPCRoutes(helloRoutes(sd, "hi ", &released)); err != nil {
+	g := grpcgat.New(mustNewGat(t))
+	if err := g.SetRoutes(helloRoutes(sd, "hi ", &released)); err != nil {
 		t.Fatal(err)
 	}
 	conn, url := startGRPCRoutes(t, g)
@@ -273,7 +274,7 @@ func TestGRPCRoutes_PreCall(t *testing.T) {
 	var released, done atomic.Int32
 	var refuse atomic.Bool
 	var seen atomic.Value
-	g := mustNewGat(t).PreCall(func(ctx context.Context, call gat.GRPCCall) (context.Context, func(context.Context), error) {
+	g := grpcgat.New(mustNewGat(t)).PreCall(func(ctx context.Context, call grpcgat.Call) (context.Context, func(context.Context), error) {
 		md, _ := metadata.FromIncomingContext(ctx)
 		seen.Store(fmt.Sprint(call.Procedure, " ", call.Streaming, " ", call.Data, " ", md.Get("x-who")))
 		finish := func(context.Context) { done.Add(1) }
@@ -282,7 +283,7 @@ func TestGRPCRoutes_PreCall(t *testing.T) {
 		}
 		return ctx, finish, nil
 	})
-	if err := g.SetGRPCRoutes(helloRoutes(sd, "hi ", &released)); err != nil {
+	if err := g.SetRoutes(helloRoutes(sd, "hi ", &released)); err != nil {
 		t.Fatal(err)
 	}
 	conn, url := startGRPCRoutes(t, g)
@@ -325,7 +326,8 @@ func TestGRPCRoutes_PreCallOnOwnOperations(t *testing.T) {
 	var seen atomic.Value
 	mux := http.NewServeMux()
 	api := humago.New(mux, huma.DefaultConfig("Demo", "1.0.0"))
-	g := mustNewGat(t).PreCall(func(ctx context.Context, call gat.GRPCCall) (context.Context, func(context.Context), error) {
+	g := mustNewGat(t)
+	rpc := grpcgat.New(g).PreCall(func(ctx context.Context, call grpcgat.Call) (context.Context, func(context.Context), error) {
 		md, _ := metadata.FromIncomingContext(ctx)
 		seen.Store(call.Procedure + " " + fmt.Sprint(md.Get("x-who")))
 		return ctx, nil, status.Error(codes.PermissionDenied, "no")
@@ -338,7 +340,7 @@ func TestGRPCRoutes_PreCallOnOwnOperations(t *testing.T) {
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatal(err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := rpc.Register(mux, "/api/grpc"); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(mux)
@@ -370,7 +372,7 @@ func TestGRPCRoutes_SwapIsAtomic(t *testing.T) {
 	hello := sd.Methods().ByName("Hello")
 	var released atomic.Int32
 	entered, unblock := make(chan struct{}), make(chan struct{})
-	old := []gat.GRPCRoute{{
+	old := []grpcgat.Route{{
 		Method: hello,
 		Unary: func(ctx context.Context, req *dynamicpb.Message) (proto.Message, error) {
 			close(entered)
@@ -378,8 +380,8 @@ func TestGRPCRoutes_SwapIsAtomic(t *testing.T) {
 			return respWith(hello, "old "+getString(req, "name")), nil
 		},
 	}}
-	g := mustNewGat(t)
-	if err := g.SetGRPCRoutes(old); err != nil {
+	g := grpcgat.New(mustNewGat(t))
+	if err := g.SetRoutes(old); err != nil {
 		t.Fatal(err)
 	}
 	conn, _ := startGRPCRoutes(t, g)
@@ -394,7 +396,7 @@ func TestGRPCRoutes_SwapIsAtomic(t *testing.T) {
 		res <- getString(out, "greeting")
 	}()
 	<-entered
-	if err := g.SetGRPCRoutes(helloRoutes(sd, "new ", &released)); err != nil {
+	if err := g.SetRoutes(helloRoutes(sd, "new ", &released)); err != nil {
 		t.Fatal(err)
 	}
 	out := dynamicpb.NewMessage(hello.Output())
@@ -412,15 +414,15 @@ func TestGRPCRoutes_Refused(t *testing.T) {
 	hello, watch, upload := sd.Methods().ByName("Hello"), sd.Methods().ByName("Watch"), sd.Methods().ByName("Upload")
 	unary := func(context.Context, *dynamicpb.Message) (proto.Message, error) { return nil, nil }
 	stream := func(context.Context, *dynamicpb.Message, func(proto.Message) error) error { return nil }
-	g := mustNewGat(t)
-	for name, routes := range map[string][]gat.GRPCRoute{
+	g := grpcgat.New(mustNewGat(t))
+	for name, routes := range map[string][]grpcgat.Route{
 		"no method":        {{Unary: unary}},
 		"client streaming": {{Method: upload, Unary: unary}},
 		"unary as stream":  {{Method: hello, Stream: stream}},
 		"stream as unary":  {{Method: watch, Unary: unary}},
 		"duplicate":        {{Method: hello, Unary: unary}, {Method: hello, Unary: unary}},
 	} {
-		if err := g.SetGRPCRoutes(routes); err == nil {
+		if err := g.SetRoutes(routes); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
@@ -441,7 +443,7 @@ func TestErrorCode(t *testing.T) {
 		{errors.New("boom"), connect.CodeInternal},
 	}
 	for _, c := range cases {
-		if got := gat.ErrorCode(c.err); got != c.want {
+		if got := grpcgat.ErrorCode(c.err); got != c.want {
 			t.Errorf("ErrorCode(%v) = %v, want %v", c.err, got, c.want)
 		}
 	}
@@ -467,13 +469,13 @@ func TestHTTPStatus(t *testing.T) {
 		connect.CodeUnauthenticated:    401,
 	}
 	for code, want := range cases {
-		if got := gat.HTTPStatus(code); got != want {
+		if got := grpcgat.HTTPStatus(code); got != want {
 			t.Errorf("HTTPStatus(%v) = %d, want %d", code, got, want)
 		}
 	}
 	// An upstream status that has its own code survives the round trip.
 	for _, st := range []int{400, 401, 403, 404, 409, 429, 501, 503} {
-		if got := gat.HTTPStatus(gat.ErrorCode(&statusErr{status: st})); got != st {
+		if got := grpcgat.HTTPStatus(grpcgat.ErrorCode(&statusErr{status: st})); got != st {
 			t.Errorf("round trip %d = %d", st, got)
 		}
 	}

@@ -20,7 +20,7 @@ func (e statusErr) GetStatus() int { return int(e) }
 
 // One error, one status on REST ingress. before is the status the
 // REST ingress answered before transport rejections kept their cause
-// and gat.ErrorCode checked context errors ahead of GetStatus; want is
+// and grpcgat.ErrorCode checked context errors ahead of GetStatus; want is
 // the status now. Rows where they differ are listed in CHANGELOG.md.
 func TestHTTPIngress_ErrorStatusTable(t *testing.T) {
 	transport := func(cause error) error {

@@ -1,7 +1,7 @@
 // Package connectimpl is the hand-written proto baseline: one
 // ProjectService implementation, surfaced two ways.
 //
-//   - connect-go handlers — what gat's RegisterGRPC produces, but
+//   - connect-go handlers — what gat's grpcgat.Register produces, but
 //     against generated, type-specialised message code instead of
 //     dynamicpb + reflection binding.
 //   - grpc-gateway — the other "one source, several surfaces" tool in

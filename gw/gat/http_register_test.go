@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 func TestRegisterHTTP_MountsAllFour(t *testing.T) {
 	target := startGreeterUpstream(t)
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
 	if err != nil {
 		t.Fatalf("ProtoSource: %v", err)
 	}
@@ -98,7 +99,7 @@ func TestRegisterHTTP_RequiresBuiltGateway(t *testing.T) {
 
 func TestRegisterHTTP_PrefixTrailingSlash(t *testing.T) {
 	target := startGreeterUpstream(t)
-	regs, _ := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
+	regs, _ := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
 	g, _ := gat.New(regs...)
 
 	mux := http.NewServeMux()
@@ -132,7 +133,7 @@ func mustGetBody(t *testing.T, url string) []byte {
 
 func TestSchemaOpenAPI_Version(t *testing.T) {
 	target := startGreeterUpstream(t)
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
 	if err != nil {
 		t.Fatalf("ProtoSource: %v", err)
 	}

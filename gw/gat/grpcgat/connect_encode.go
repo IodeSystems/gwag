@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // Direct Go value → proto message encoding for the Connect/gRPC
 // ingress response.
@@ -31,6 +31,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
@@ -41,11 +42,11 @@ import (
 // hands back at dispatch time: the output struct's Body field when it
 // has one, the output struct itself otherwise. Planning against the
 // wrong type would produce a plan that silently writes nothing.
-func planResponse(cap *capturedOp, md protoreflect.MethodDescriptor) *encodePlan {
-	if cap == nil || cap.outputType == nil || md == nil {
+func planResponse(cap *gatx.Op, md protoreflect.MethodDescriptor) *encodePlan {
+	if cap == nil || cap.Output == nil || md == nil {
 		return nil
 	}
-	t := cap.outputType
+	t := cap.Output
 	if t.Kind() == reflect.Struct {
 		if f, ok := t.FieldByName("Body"); ok {
 			t = f.Type

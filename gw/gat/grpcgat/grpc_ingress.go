@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 import (
 	"bytes"
@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"reflect"
 	"strings"
+	"sync/atomic"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -16,21 +17,45 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
 	"github.com/iodesystems/gwag/v2/gw/internal/protocodec"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
-// HandleMux is the minimal mux surface RegisterGRPC writes to. Stdlib
-// *http.ServeMux satisfies it; chi/gorilla/etc. do too.
+// Server serves a gat Gateway over gRPC, gRPC-Web and Connect
+// (connect-go's protocols): the Gateway's own operations (Register)
+// and routes the host supplies (SetRoutes), with one PreCall hook for
+// both. Make one per Gateway with New.
 //
-// Stability: stable
-type HandleMux interface {
-	Handle(pattern string, handler http.Handler)
+// Stability: experimental
+type Server struct {
+	g        *gat.Gateway
+	dispatch func(id ir.SchemaID) ir.Dispatcher
+	preCall  CallHook
+	routes   atomic.Pointer[routeTable]
 }
 
-// RegisterGRPC mounts a connect-go handler per captured operation on
-// mux, under prefix. Each operation becomes available at the
+// New returns the gRPC server of g. Call Register once g's schema is
+// built.
+//
+// Stability: experimental
+func New(g *gat.Gateway) *Server {
+	return &Server{g: g, dispatch: gatx.Of(g).Dispatcher}
+}
+
+// Register mounts a connect-go handler per operation of g on mux,
+// under prefix: New(g).Register(mux, prefix). Use a Server when you
+// also want PreCall or host routes. This was gat.RegisterGRPC.
+//
+// Stability: stable
+func Register(mux gat.HandleMux, g *gat.Gateway, prefix string) error {
+	return New(g).Register(mux, prefix)
+}
+
+// Register mounts a connect-go handler per operation of the Gateway
+// on mux, under prefix. Each operation becomes available at the
 // canonical gRPC/Connect path:
 //
 //	{prefix}/{Service.FullName}/{MethodName}
@@ -46,41 +71,42 @@ type HandleMux interface {
 // captured huma handler → extracted Body → JSON → protojson →
 // outgoing proto.
 //
-// Must be called AFTER RegisterHuma — RegisterGRPC reads the
-// FileDescriptorSet projection of g.services, which only exists
-// once the schema is built.
+// Must be called AFTER gat.RegisterHuma (or gat.New(regs...)):
+// Register reads the FileDescriptorSet projection of the Gateway's
+// services, which only exists once the schema is built.
 //
-// Stability: stable
-func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
-	if !g.built {
-		return fmt.Errorf("gat: RegisterHuma must be called before RegisterGRPC")
+// Stability: experimental
+func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
+	v := gatx.Of(srv.g)
+	if !v.Built {
+		return fmt.Errorf("grpcgat: gat.RegisterHuma must be called before Register")
 	}
-	fds, err := irproto.RenderProtoFiles(g.services)
+	fds, err := irproto.RenderProtoFiles(v.Services)
 	if err != nil {
-		return fmt.Errorf("gat: render proto files: %w", err)
+		return fmt.Errorf("grpcgat: render proto files: %w", err)
 	}
 	files, err := protodesc.NewFiles(fds)
 	if err != nil {
-		return fmt.Errorf("gat: build files registry: %w", err)
+		return fmt.Errorf("grpcgat: build files registry: %w", err)
 	}
 
 	// Captured ops and streams by procedure, so two versions that share
 	// an OperationID land on their own package's method.
-	capturedByOp := make(map[*ir.Operation]*capturedOp, len(g.captured))
-	for _, c := range g.captured {
-		if c.irOp != nil {
-			capturedByOp[c.irOp] = c
+	capturedByOp := make(map[*ir.Operation]*gatx.Op, len(v.Ops))
+	for _, c := range v.Ops {
+		if c.IROp != nil {
+			capturedByOp[c.IROp] = c
 		}
 	}
-	streamsByOp := make(map[*ir.Operation]*streamOp, len(g.subs))
-	for _, st := range g.subs {
-		if st.irOp != nil {
-			streamsByOp[st.irOp] = st
+	streamsByOp := make(map[*ir.Operation]*gatx.Stream, len(v.Streams))
+	for _, st := range v.Streams {
+		if st.IROp != nil {
+			streamsByOp[st.IROp] = st
 		}
 	}
-	capturedByProc := map[string]*capturedOp{}
-	streamsByProc := map[string]*streamOp{}
-	for _, svc := range g.services {
+	capturedByProc := map[string]*gatx.Op{}
+	streamsByProc := map[string]*gatx.Stream{}
+	for _, svc := range v.Services {
 		if svc.OriginKind != ir.KindOpenAPI {
 			continue
 		}
@@ -94,7 +120,7 @@ func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
 		}
 	}
 
-	byo := g.byoOps()
+	byo := byoOps(v)
 
 	prefix = strings.TrimRight(prefix, "/")
 
@@ -109,7 +135,7 @@ func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
 					if md.IsStreamingServer() {
 						mux.Handle(prefix+procedure, connect.NewServerStreamHandler(
 							procedure,
-							byoStream(g, op, md, procedure),
+							byoStream(srv, op, md, procedure),
 							connect.WithSchema(md),
 							connect.WithRequestInitializer(newRequestInitializer(nil)),
 							connect.WithCodec(fastProtoCodec{}),
@@ -117,7 +143,7 @@ func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
 					} else {
 						mux.Handle(prefix+procedure, connect.NewUnaryHandler(
 							procedure,
-							byoUnary(g, op, md, procedure),
+							byoUnary(srv, op, md, procedure),
 							connect.WithSchema(md),
 							connect.WithRequestInitializer(newRequestInitializer(nil)),
 							connect.WithCodec(fastProtoCodec{}),
@@ -128,9 +154,9 @@ func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
 				if st, ok := streamsByProc[string(sd.FullName())+"/"+name]; ok && md.IsStreamingServer() {
 					mux.Handle(prefix+procedure, connect.NewServerStreamHandler(
 						procedure,
-						connectStream(g, st, md, procedure),
+						connectStream(srv, st, md, procedure),
 						connect.WithSchema(md),
-						connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(st.inputType, st.irOp, st.check, md))),
+						connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(st.Input, st.IROp, st.Checked, md))),
 						connect.WithCodec(fastProtoCodec{}),
 					))
 					continue
@@ -141,9 +167,9 @@ func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
 				}
 				handler := connect.NewUnaryHandler(
 					procedure,
-					connectUnary(g, cap, md, procedure),
+					connectUnary(srv, cap, md, procedure),
 					connect.WithSchema(md),
-					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.inputType, cap.irOp, cap.check, md))),
+					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked, md))),
 					connect.WithCodec(fastProtoCodec{}),
 				)
 				mux.Handle(prefix+procedure, handler)
@@ -158,8 +184,8 @@ func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
 // wireDecoderFor is the operation's wire fast path, or nil. Input
 // checks need the request as args, which only the dynamicpb message
 // gives, so a checked operation keeps that path.
-func wireDecoderFor(inputType reflect.Type, irOp *ir.Operation, check *inputCheck, md protoreflect.MethodDescriptor) *requestDecoder {
-	if check != nil {
+func wireDecoderFor(inputType reflect.Type, irOp *ir.Operation, checked bool, md protoreflect.MethodDescriptor) *requestDecoder {
+	if checked {
 		return nil
 	}
 	return newRequestDecoder(inputType, irOp, md.Input())
@@ -174,52 +200,21 @@ func handlerErrorToConnect(err error) *connect.Error {
 }
 
 // httpStatusToConnectCode maps an HTTP status code to the Connect code
-// the gRPC spec uses for that semantic. The mapping mirrors the
-// table in https://connectrpc.com/docs/protocol#error-codes (inverse
-// direction). Anything we can't classify falls back to CodeUnknown so
-// the caller can still tell something went wrong without misleading
-// them into a more specific failure mode.
+// the gRPC spec uses for that semantic: gat's table (the code its
+// GraphQL errors carry in extensions.code), unknown when unclassified.
 func httpStatusToConnectCode(status int) connect.Code {
-	switch status {
-	case http.StatusBadRequest: // 400
-		return connect.CodeInvalidArgument
-	case http.StatusUnauthorized: // 401
-		return connect.CodeUnauthenticated
-	case http.StatusForbidden: // 403
-		return connect.CodePermissionDenied
-	case http.StatusNotFound: // 404
-		return connect.CodeNotFound
-	case http.StatusConflict: // 409
-		return connect.CodeAlreadyExists
-	case http.StatusGone: // 410
-		return connect.CodeNotFound
-	case http.StatusPreconditionFailed: // 412
-		return connect.CodeFailedPrecondition
-	case http.StatusRequestEntityTooLarge: // 413
-		return connect.CodeResourceExhausted
-	case http.StatusTooManyRequests: // 429
-		return connect.CodeResourceExhausted
-	case http.StatusNotImplemented: // 501
-		return connect.CodeUnimplemented
-	case http.StatusBadGateway, http.StatusGatewayTimeout: // 502, 504
-		return connect.CodeUnavailable
-	case http.StatusServiceUnavailable: // 503
-		return connect.CodeUnavailable
+	var c connect.Code
+	if err := c.UnmarshalText([]byte(gatx.StatusCodeName(status))); err != nil {
+		return connect.CodeUnknown
 	}
-	if status >= 500 {
-		return connect.CodeInternal
-	}
-	if status >= 400 {
-		return connect.CodeInvalidArgument
-	}
-	return connect.CodeUnknown
+	return c
 }
 
 // connectUnary builds the typed unary handler that bridges
 // dynamicpb messages to the captured huma handler.
-func connectUnary(g *Gateway, cap *capturedOp, md protoreflect.MethodDescriptor, procedure string) func(context.Context, *connect.Request[wireRequest]) (*connect.Response[wireResult], error) {
-	bind := newConnectBinder(cap.inputType, cap.irOp, md)
-	call := GRPCCall{Procedure: procedure}
+func connectUnary(srv *Server, cap *gatx.Op, md protoreflect.MethodDescriptor, procedure string) func(context.Context, *connect.Request[wireRequest]) (*connect.Response[wireResult], error) {
+	bind := newConnectBinder(cap.Input, cap.IROp, md)
+	call := Call{Procedure: procedure}
 
 	// Plan the response against the operation's types. A nil plan is
 	// the normal outcome for anything the walker can't prove it
@@ -238,9 +233,9 @@ func connectUnary(g *Gateway, cap *capturedOp, md protoreflect.MethodDescriptor,
 		if err != nil {
 			return nil, err
 		}
-		if g.preCall != nil {
+		if srv.preCall != nil {
 			var done func(context.Context)
-			ctx, done, err = g.preCall(withHeaderMetadata(ctx, req.Header()), call)
+			ctx, done, err = srv.preCall(withHeaderMetadata(ctx, req.Header()), call)
 			if done != nil {
 				defer done(ctx)
 			}
@@ -249,19 +244,19 @@ func connectUnary(g *Gateway, cap *capturedOp, md protoreflect.MethodDescriptor,
 			}
 		}
 		var args map[string]any
-		if cap.check != nil {
+		if cap.Checked {
 			args = messageToArgs(req.Msg.message())
 		}
 		var inbound *http.Request
-		if cap.needsRequest {
+		if cap.NeedsRequest {
 			inbound = connectInboundRequest(req)
 		}
-		ctx, _ = newScope(ctx, inbound, false)
-		out, err := cap.invoke(ctx, in, args)
+		ctx = gatx.NewScope(ctx, inbound)
+		out, err := cap.Invoke(ctx, in, args)
 		if err != nil {
 			return nil, handlerErrorToConnect(err)
 		}
-		body := wrapResponseValue(extractBody(out))
+		body := wrapResponseValue(gatx.ExtractBody(out))
 
 		if outPlan != nil {
 			// Hand over the value, not a message: the codec encodes it.
@@ -302,7 +297,7 @@ func wrapResponseValue(body any) any {
 // field plan are properties of the operation, not the request, so
 // they are resolved once here rather than per call.
 func newConnectBinder(inputType reflect.Type, irOp *ir.Operation, md protoreflect.MethodDescriptor) func(*dynamicpb.Message) (any, error) {
-	bodyArg := bodyArgOf(irOp)
+	bodyArg := gatx.BodyArgOf(irOp)
 	inPlan := buildBindPlan(inputType, irOp, bodyArg, md.Input())
 	opName := md.Name()
 	return func(msg *dynamicpb.Message) (any, error) {
@@ -322,7 +317,7 @@ func newConnectBinder(inputType reflect.Type, irOp *ir.Operation, md protoreflec
 			// used to go protojson.Marshal → json.Unmarshal;
 			// messageToArgs reproduces that output exactly, pinned
 			// against protojson in connect_args_test.go.
-			if err := bindInput(in, irOp, messageToArgs(msg), bodyArg); err != nil {
+			if err := gatx.BindInput(in, irOp, messageToArgs(msg), bodyArg); err != nil {
 				return nil, connect.NewError(connect.CodeInvalidArgument,
 					fmt.Errorf("bind %s: %w", opName, err))
 			}

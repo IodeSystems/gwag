@@ -68,9 +68,14 @@ HTTP, no network hops, no second handler implementation.
 After all operations are registered, you wire gat's two mount points:
 
 ```go
-gat.RegisterHuma(api, g, "/api")    // GraphQL + 3 schema views
-gat.RegisterGRPC(mux, g, "/api/grpc") // connect-go handlers
+gat.RegisterHuma(api, g, "/api")         // GraphQL + 3 schema views
+grpcgat.Register(mux, g, "/api/grpc")    // connect-go handlers
 ```
+
+gRPC lives in its own package, `gw/gat/grpcgat`, so a REST + GraphQL
+embedder links no grpc-go, protobuf or protocompile. Leave out
+`grpcgat` and `{prefix}/schema/proto` answers 404; import it and that
+route serves the FileDescriptorSet.
 
 `RegisterHuma` finalizes the gateway: it reads huma's accumulated
 `OpenAPI` document, ingests it via the same IR pipeline as full
@@ -78,7 +83,7 @@ gwag, wires the captured handlers as in-process dispatchers, builds
 the GraphQL schema, and mounts the GraphQL + schema-view endpoints
 as huma operations.
 
-`RegisterGRPC` adds [connect-go](https://connectrpc.com/) handlers
+`grpcgat.Register` adds [connect-go](https://connectrpc.com/) handlers
 per operation. Each operation gets a path of the canonical Connect /
 gRPC shape: `{prefix}/{Service.FullName}/{MethodName}`. Wire-protocol
 coverage is what connect-go gives: grpc-go clients, connect-go
@@ -86,7 +91,7 @@ clients, and grpc-web clients all hit the same handler.
 
 ## Routes
 
-For a `gat.RegisterHuma(api, g, "/api")` + `gat.RegisterGRPC(mux, g, "/api/grpc")`
+For a `gat.RegisterHuma(api, g, "/api")` + `grpcgat.Register(mux, g, "/api/grpc")`
 setup, the endpoints are:
 
 | URL                                            | What                                        |
@@ -112,7 +117,7 @@ huma; gat serves the same handler on three surfaces:
 | ------- | ----- |
 | REST    | `text/event-stream` on the op's path (huma's own SSE) |
 | GraphQL | `Subscription.{Namespace}_{OperationID}` over `graphql-transport-ws` on `{prefix}/graphql` |
-| gRPC    | server-streaming method on `RegisterGRPC` |
+| gRPC    | server-streaming method on `grpcgat.Register` |
 
 ```go
 gat.RegisterSSE(api, g, huma.Operation{
@@ -290,8 +295,8 @@ gwag only:
   written back as `data: <json>` events).
 - The gRPC ingress serves it as a server-streaming method.
 
-gat does not serve BYO-IR OpenAPI operations on `RegisterGRPC` (unary
-or streamed); a host that wants them on gRPC adds `GRPCRoute`s.
+gat does not serve BYO-IR OpenAPI operations on `grpcgat.Register` (unary
+or streamed); a host that wants them on gRPC adds `grpcgat.Route`s.
 
 ## Request attributes (share a session across fused operations)
 
@@ -369,7 +374,7 @@ orders.RegisterV1(v1, g) // gat.Register(...) under /v1/..., adapts onto v2
 gat.RegisterHumaVersion(v1, g, "v1")
 gat.RegisterHumaVersion(v2, g, "v2")
 gat.RegisterHuma(v2, g, "/api")      // or gat.RegisterHTTP(mux, g, "/api")
-gat.RegisterGRPC(mux, g, "/api/grpc")
+grpcgat.Register(mux, g, "/api/grpc")
 ```
 
 Each API needs its own `OpenAPIPath`, `SchemasPath` and `DocsPath` (or
@@ -789,43 +794,45 @@ A host can serve its own methods on gat's gRPC ingress, beside or
 instead of gat's operations (experimental):
 
 ```go
-g.SetGRPCRoutes([]gat.GRPCRoute{{
+rpc := grpcgat.New(g).PreCall(hook) // one per Gateway
+rpc.Register(mux, "/api/grpc")      // gat's own operations, as grpcgat.Register
+rpc.SetRoutes([]grpcgat.Route{{
     Method:  md, // protoreflect.MethodDescriptor
     Unary:   func(ctx context.Context, req *dynamicpb.Message) (proto.Message, error) { ... },
     Release: putBack, // optional: gets the response once it is encoded
     Data:    myInfo,  // handed to PreCall
 }})
-mux.Handle("/rpc/", http.StripPrefix("/rpc", g.GRPCHandler())) // Connect, gRPC-Web, gRPC (h2c/TLS)
-srv := grpc.NewServer(grpc.UnknownServiceHandler(g.GRPCStreamHandler()))
+mux.Handle("/rpc/", http.StripPrefix("/rpc", rpc.Handler())) // Connect, gRPC-Web, gRPC (h2c/TLS)
+srv := grpc.NewServer(grpc.UnknownServiceHandler(rpc.StreamHandler()))
 ```
 
 - A server-streaming method takes `Stream(ctx, req, send)` instead of
   `Unary`. Client-streaming and bidi methods are refused.
-- `SetGRPCRoutes` replaces the whole table atomically: a call already
+- `SetRoutes` replaces the whole table atomically: a call already
   running finishes on its old route. Call it again whenever your set of
   methods changes.
-- `g.PreCall(hook)` runs for every gRPC call, gat's own operations
+- `PreCall(hook)` runs for every gRPC call, gat's own operations
   included, after the request is read. The call's metadata is on the
   context (`metadata.FromIncomingContext`) on every transport. An error
   refuses the call; `done(ctx)` runs when the call ends, refused or not.
-- Errors map to codes with `gat.ErrorCode`, on both servers: a gRPC
+- Errors map to codes with `grpcgat.ErrorCode`, on both servers: a gRPC
   status or `*connect.Error` keeps its code, an error with
   `GetStatus() int` maps by HTTP status (404 NotFound, 409
   AlreadyExists, 503 Unavailable, ...), context errors map to Canceled
-  and DeadlineExceeded, anything else is Internal. `gat.HTTPStatus`
+  and DeadlineExceeded, anything else is Internal. `grpcgat.HTTPStatus`
   turns a code back into an HTTP status (Connect's table); gwag's REST
   ingress answers with `HTTPStatus(ErrorCode(err))`.
 
 ## Front a remote gRPC service from a .proto
 
 The huma-paired flow above hosts handlers in the same Go binary as
-gat. The companion `gat.ProtoFile` / `gat.ProtoSource` helpers point
+gat. The companion `grpcgat.ProtoFile` / `grpcgat.ProtoSource` helpers point
 gat at a *remote* gRPC service instead — gat compiles the `.proto`,
 dials the target, and dispatches GraphQL queries to the upstream via
 `grpc.ClientConn.Invoke` per call.
 
 ```go
-regs, err := gat.ProtoFile("greeter.proto", "localhost:50051")
+regs, err := grpcgat.ProtoFile("greeter.proto", "localhost:50051")
 if err != nil { log.Fatal(err) }
 g, err := gat.New(regs...)
 if err != nil { log.Fatal(err) }
@@ -838,7 +845,7 @@ The bytes variant accepts an embedded `.proto`:
 //go:embed greeter.proto
 var greeterProto []byte
 
-regs, _ := gat.ProtoSource("greeter.proto", greeterProto, nil, "localhost:50051")
+regs, _ := grpcgat.ProtoSource("greeter.proto", greeterProto, nil, "localhost:50051")
 g, _ := gat.New(regs...)
 ```
 

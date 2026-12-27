@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // The value connect decodes a Connect/gRPC request into.
 //
@@ -25,6 +25,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
 
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -39,7 +40,7 @@ type requestDecoder struct {
 // plan, so it forms only where that does, and declines further shapes
 // of its own (see connect_decode.go).
 func newRequestDecoder(inputType reflect.Type, irOp *ir.Operation, md protoreflect.MessageDescriptor) *requestDecoder {
-	bp := buildBindPlan(inputType, irOp, bodyArgOf(irOp), md)
+	bp := buildBindPlan(inputType, irOp, gatx.BodyArgOf(irOp), md)
 	plan := buildDecodePlan(inputType, bp, md)
 	if plan == nil {
 		return nil

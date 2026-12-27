@@ -31,6 +31,7 @@ import (
 
 	gateway "github.com/iodesystems/gwag/v2/gw"
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -213,7 +214,7 @@ func serveGat(openapiPath, protoPath, target, addr, prefix, namespace, version s
 	case openapiPath != "":
 		regs, err = loadOpenAPIRegistration(openapiPath, target)
 	case protoPath != "":
-		regs, err = gat.ProtoFile(protoPath, target)
+		regs, err = grpcgat.ProtoFile(protoPath, target)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gwag serve: %v\n", err)

@@ -1,4 +1,4 @@
-package gat
+package grpcgat
 
 // Decoding a Connect request straight from proto wire bytes into the
 // huma input struct.

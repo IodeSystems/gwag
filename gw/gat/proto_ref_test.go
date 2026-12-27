@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // greeterProtoSrcWithRef carries `@ref` source-of-truth markers as
@@ -37,7 +38,7 @@ message HelloResponse {
 
 func TestProtoSource_RefMarkerInSDL(t *testing.T) {
 	target := startGreeterUpstream(t)
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrcWithRef), nil, target)
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrcWithRef), nil, target)
 	if err != nil {
 		t.Fatalf("ProtoSource: %v", err)
 	}
@@ -101,7 +102,7 @@ message HelloResponse {
 
 func TestProtoSource_AnnotationsInSDL(t *testing.T) {
 	target := startGreeterUpstream(t)
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrcWithGql), nil, target)
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrcWithGql), nil, target)
 	if err != nil {
 		t.Fatalf("ProtoSource: %v", err)
 	}

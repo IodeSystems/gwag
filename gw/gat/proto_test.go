@@ -11,6 +11,7 @@ import (
 
 	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // minimal greeter.proto for the gat ingest test. Self-contained so the
@@ -60,7 +61,7 @@ func startGreeterUpstream(t *testing.T) string {
 
 func TestProtoSource_UnaryThroughGraphQL(t *testing.T) {
 	target := startGreeterUpstream(t)
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
 	if err != nil {
 		t.Fatalf("ProtoSource: %v", err)
 	}
@@ -92,7 +93,7 @@ func TestProtoSource_UnaryThroughGraphQL(t *testing.T) {
 
 func TestProtoSource_UnreachableTargetSurfacesError(t *testing.T) {
 	// Pick an arbitrary unused port — :1 always rejects locally.
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, "127.0.0.1:1")
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, "127.0.0.1:1")
 	if err != nil {
 		t.Fatalf("ProtoSource: %v (dial should be lazy)", err)
 	}
@@ -114,7 +115,7 @@ func TestProtoSource_UnreachableTargetSurfacesError(t *testing.T) {
 
 func TestProtoSource_NamespaceAndVersionFromPackage(t *testing.T) {
 	target := startGreeterUpstream(t)
-	regs, err := gat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
+	regs, err := grpcgat.ProtoSource("greeter.proto", []byte(greeterProtoSrc), nil, target)
 	if err != nil {
 		t.Fatalf("ProtoSource: %v", err)
 	}
@@ -128,26 +129,3 @@ func TestProtoSource_NamespaceAndVersionFromPackage(t *testing.T) {
 
 // silence unused stdlib import lint when only one of net/http types is referenced.
 var _ = http.MethodGet
-
-func TestSplitProtoPackage(t *testing.T) {
-	cases := []struct {
-		pkg     string
-		wantNS  string
-		wantVer string
-	}{
-		{"", "default", "v1"},
-		{"greeter", "greeter", "v1"},
-		{"greeter.v1", "greeter", "v1"},
-		{"greeter.v2", "greeter", "v2"},
-		{"a.b.c.v3", "a_b_c", "v3"},
-		{"a.b.c", "a_b_c", "v1"},
-		{"v1", "v1", "v1"}, // single-segment "v1" is the namespace, not a stripped suffix
-	}
-	for _, tc := range cases {
-		gotNS, gotVer := gat.ExportSplitProtoPackage(tc.pkg)
-		if gotNS != tc.wantNS || gotVer != tc.wantVer {
-			t.Errorf("splitProtoPackage(%q) = (%q, %q), want (%q, %q)",
-				tc.pkg, gotNS, gotVer, tc.wantNS, tc.wantVer)
-		}
-	}
-}

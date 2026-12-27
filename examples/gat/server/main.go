@@ -29,11 +29,12 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 type Project struct {
-	ID   string `json:"id" doc:"Stable project identifier."`
-	Name string `json:"name" doc:"Human-readable project name."`
+	ID   string   `json:"id" doc:"Stable project identifier."`
+	Name string   `json:"name" doc:"Human-readable project name."`
 	Tags []string `json:"tags,omitempty" doc:"Optional labels."`
 }
 
@@ -128,7 +129,7 @@ func main() {
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		log.Fatalf("RegisterHuma: %v", err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		log.Fatalf("RegisterGRPC: %v", err)
 	}
 

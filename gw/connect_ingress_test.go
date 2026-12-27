@@ -25,6 +25,7 @@ import (
 
 	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
@@ -159,8 +160,9 @@ func TestGRPCIngress_SubscriptionAuthHandles(t *testing.T) {
 	}
 	md := file.Services().Get(0).Methods().ByName("Greetings")
 	disp := &recordingDispatcher{}
-	g, _ := gat.New()
-	if err := g.SetGRPCRoutes([]gat.GRPCRoute{{Method: md, Stream: grpcSubscription(disp, md.Output(), false, false)}}); err != nil {
+	gg, _ := gat.New()
+	g := grpcgat.New(gg)
+	if err := g.SetRoutes([]grpcgat.Route{{Method: md, Stream: grpcSubscription(disp, md.Output(), false, false)}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -168,7 +170,7 @@ func TestGRPCIngress_SubscriptionAuthHandles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := grpc.NewServer(grpc.UnknownServiceHandler(g.GRPCStreamHandler()))
+	srv := grpc.NewServer(grpc.UnknownServiceHandler(g.StreamHandler()))
 	go func() { _ = srv.Serve(lis) }()
 	defer srv.Stop()
 	conn, err := grpc.NewClient(lis.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -187,7 +189,7 @@ func TestGRPCIngress_SubscriptionAuthHandles(t *testing.T) {
 		t.Fatalf("grpc event: %v %v", ev, err)
 	}
 
-	url := serveConnect(t, g.GRPCHandler())
+	url := serveConnect(t, g.Handler())
 	for i, opts := range [][]connect.ClientOption{nil, {connect.WithGRPCWeb()}} {
 		c := connect.NewClient[greeterv1.GreetingsFilter, greeterv1.Greeting](http.DefaultClient, url+"/greeter.v1.GreeterService/Greetings", opts...)
 		req := connect.NewRequest(&greeterv1.GreetingsFilter{Name: "connect"})
@@ -218,7 +220,7 @@ func TestGRPCIngress_SubscriptionAuthHandles(t *testing.T) {
 }
 
 // Changed with the move onto gat's gRPC ingress: an upstream HTTP
-// error status picks the gRPC code (gat.ErrorCode). Was Internal for
+// error status picks the gRPC code (grpcgat.ErrorCode). Was Internal for
 // every 5xx and InvalidArgument for 409.
 func TestGRPCIngress_UpstreamHTTPStatusCode(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -124,7 +124,7 @@ g, _ := gat.New()
 gat.Register(api, g, huma.Operation{ /* ... */ }, listProjects) // drop-in for huma.Register
 gat.Register(api, g, huma.Operation{ /* ... */ }, getProject)
 gat.RegisterHuma(api, g, "/api")      // /api/graphql + /api/schema/*
-gat.RegisterGRPC(mux, g, "/api/grpc") // Connect / gRPC / gRPC-Web
+grpcgat.Register(mux, g, "/api/grpc") // Connect / gRPC / gRPC-Web
 ```
 
 - **The browser** uses GraphQL, typed with graphql-codegen off

@@ -21,6 +21,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 // TestGRPC_ListParamsAndResponses: an array query param is a repeated
@@ -45,7 +46,7 @@ func TestGRPC_ListParamsAndResponses(t *testing.T) {
 	if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatal(err)
 	}
-	if err := gat.RegisterGRPC(mux, g, "/api/grpc"); err != nil {
+	if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewUnstartedServer(h2c.NewHandler(mux, &http2.Server{}))
