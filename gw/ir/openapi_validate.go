@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // Validation modes for an arg the spec declares base64: see
@@ -80,13 +80,13 @@ const maxValidationWarnings = 16
 // ValidateResponse.
 //
 // Stability: experimental
-func NewOpenAPIValidator(op *openapi3.Operation, label string) *OpenAPIValidator {
+func NewOpenAPIValidator(op *oas.Operation, label string) *OpenAPIValidator {
 	if op == nil {
 		return nil
 	}
-	c := base64Compiler{nodes: map[*openapi3.Schema]*base64Node{}, seen: map[base64Visit]bool{}}
+	c := base64Compiler{nodes: map[*oas.Schema]*base64Node{}, seen: map[base64Visit]bool{}}
 	root := &base64Node{props: map[string]*base64Node{}}
-	add := func(name string, ref *openapi3.SchemaRef) {
+	add := func(name string, ref *oas.SchemaRef) {
 		if ref == nil || ref.Value == nil {
 			return
 		}
@@ -312,15 +312,15 @@ func walkGroup(g []*base64Node, kind uint8, path string, v any, bad *[]string) {
 
 type base64Visit struct {
 	n *base64Node
-	s *openapi3.Schema
+	s *oas.Schema
 }
 
 type base64Compiler struct {
-	nodes map[*openapi3.Schema]*base64Node
+	nodes map[*oas.Schema]*base64Node
 	seen  map[base64Visit]bool
 }
 
-func (c *base64Compiler) node(s *openapi3.Schema) *base64Node {
+func (c *base64Compiler) node(s *oas.Schema) *base64Node {
 	if n := c.nodes[s]; n != nil {
 		return n
 	}
@@ -332,7 +332,7 @@ func (c *base64Compiler) node(s *openapi3.Schema) *base64Node {
 
 // merge adds s to n. allOf branches and a nullable wrapper describe
 // the same value, so they merge into the one node.
-func (c *base64Compiler) merge(n *base64Node, s *openapi3.Schema) {
+func (c *base64Compiler) merge(n *base64Node, s *oas.Schema) {
 	v := base64Visit{n, s}
 	if c.seen[v] {
 		return
@@ -393,7 +393,7 @@ func (c *base64Compiler) merge(n *base64Node, s *openapi3.Schema) {
 		c.merge(n, inner.Value)
 		return
 	}
-	for _, list := range []openapi3.SchemaRefs{s.OneOf, s.AnyOf} {
+	for _, list := range []oas.SchemaRefs{s.OneOf, s.AnyOf} {
 		var g []*base64Node
 		for _, ref := range list {
 			if ref == nil || ref.Value == nil || isNullTypeSchema(ref.Value) {
@@ -407,6 +407,6 @@ func (c *base64Compiler) merge(n *base64Node, s *openapi3.Schema) {
 	}
 }
 
-func isNullTypeSchema(s *openapi3.Schema) bool {
+func isNullTypeSchema(s *oas.Schema) bool {
 	return s.Type != nil && len(*s.Type) == 1 && (*s.Type)[0] == "null"
 }

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 func TestParseGqlDirective(t *testing.T) {
@@ -79,8 +79,7 @@ const openapiSpecWithAnnotations = `{
 // becomes a real directive on the served GraphQL SDL, with a synthesized
 // declaration so the document stays valid.
 func TestOpenAPIAnnotations_ToGraphQLSDL(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiSpecWithAnnotations))
+	doc, err := parseSpec([]byte(openapiSpecWithAnnotations))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -141,7 +140,7 @@ func TestAnnotations_OpenAPIEgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderOpenAPI: %v", err)
 	}
-	var op *openapi3.Operation
+	var op *oas.Operation
 	for _, p := range doc.Paths.Map() {
 		for _, o := range p.Operations() {
 			if o.OperationID == "doThing" {

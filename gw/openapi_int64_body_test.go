@@ -8,8 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 const int64BodySpec = `{
@@ -120,11 +118,11 @@ func TestOpenAPIBodyLiteralConcurrent(t *testing.T) {
 
 // integersAsNumbers leaves its input as it was.
 func TestIntegersAsNumbersCopies(t *testing.T) {
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(int64BodySpec))
+	doc, err := loadOpenAPISpec([]byte(int64BodySpec), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	schema := doc.Paths.Find("/counts").Post.RequestBody.Value.Content.Get("application/json").Schema.Value
+	schema := doc.Paths.Value("/counts").Post.RequestBody.Value.Content.Get("application/json").Schema.Value
 	in := map[string]any{"cents": "7", "many": []any{"1"}, "inner": map[string]any{"n": "2"}}
 	out := integersAsNumbers(in, schema).(map[string]any)
 	if out["cents"] != json.Number("7") || out["many"].([]any)[0] != json.Number("1") || out["inner"].(map[string]any)["n"] != json.Number("2") {

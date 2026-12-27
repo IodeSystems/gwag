@@ -77,6 +77,15 @@ embedder links no grpc-go, protobuf or protocompile. Leave out
 `grpcgat` and `{prefix}/schema/proto` answers 404; import it and that
 route serves the FileDescriptorSet.
 
+gat reads OpenAPI documents with `gw/ir/oas`, on the standard library.
+To ingest an upstream spec file (YAML, external `$ref`s, validation),
+import `gw/ir/oaskin`, which links kin-openapi:
+
+```go
+doc, err := oaskin.Load(spec, oaskin.Options{Validate: true})
+reg := gat.ServiceRegistration{Service: ir.IngestOpenAPI(doc), BaseURL: upstream}
+```
+
 `RegisterHuma` finalizes the gateway: it reads huma's accumulated
 `OpenAPI` document, ingests it via the same IR pipeline as full
 gwag, wires the captured handlers as in-process dispatchers, builds

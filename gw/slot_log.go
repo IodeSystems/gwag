@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
@@ -352,11 +351,9 @@ func candidateFromBlob(key poolKey, b *schemaBlob) (*slot, error) {
 	case slotKindGraphQL:
 		c.graphql = &graphQLSource{rawIntrospection: b.GraphQLIntrospection}
 	case slotKindOpenAPI:
-		loader := openapi3.NewLoader()
-		loader.IsExternalRefsAllowed = false
-		doc, err := loader.LoadFromData(b.OpenAPISpec)
+		doc, err := loadOpenAPISpec(b.OpenAPISpec, false)
 		if err != nil {
-			return nil, fmt.Errorf("%s/%s: parse openapi spec: %w", key.namespace, key.version, err)
+			return nil, fmt.Errorf("%s/%s: openapi spec: %w", key.namespace, key.version, err)
 		}
 		c.openapi = &openAPISource{doc: doc}
 	case slotKindProto:

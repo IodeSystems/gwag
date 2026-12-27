@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // openapi31Rich uses every 3.1 construct the 3.0 down-conversion
@@ -176,9 +176,9 @@ const openapi32Rich = `{
 }`
 
 // loadRaw loads a spec without validating it.
-func loadRaw(t *testing.T, raw []byte) *openapi3.T {
+func loadRaw(t *testing.T, raw []byte) *oas.T {
 	t.Helper()
-	doc, err := openapi3.NewLoader().LoadFromData(raw)
+	doc, err := parseSpec(raw)
 	if err != nil {
 		t.Fatalf("load: %v\n%s", err, raw)
 	}
@@ -216,7 +216,7 @@ func jstr(t *testing.T, v any) string {
 	return string(mustJSON(t, v))
 }
 
-func downcast(t *testing.T, src, version string) (*openapi3.T, *Service) {
+func downcast(t *testing.T, src, version string) (*oas.T, *Service) {
 	t.Helper()
 	doc := loadRaw(t, []byte(src))
 	before := mustJSON(t, doc)

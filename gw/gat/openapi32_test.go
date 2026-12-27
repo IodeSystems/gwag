@@ -8,10 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // An OpenAPI 3.2 QUERY operation: gat dispatches it with the QUERY
@@ -46,7 +45,7 @@ func TestGatOpenAPI32_QueryMethod(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"x"}`))
 	}))
 	defer backend.Close()
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(gatQuerySpec))
+	doc, err := oas.Parse([]byte(gatQuerySpec))
 	if err != nil {
 		t.Fatal(err)
 	}

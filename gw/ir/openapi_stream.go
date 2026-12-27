@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // OpenAPI 3.2 sequential media types an OpenAPI operation can stream
@@ -42,7 +42,7 @@ type OpenAPIStream struct {
 	MediaType string
 
 	// Item is the schema of one emitted event.
-	Item *openapi3.SchemaRef
+	Item *oas.SchemaRef
 
 	// SSEData is set for StreamSSE when an event is the JSON value in
 	// each SSE event's data field (itemSchema's `data` carries
@@ -66,11 +66,11 @@ type OpenAPIStream struct {
 // sequential media type with itemSchema decides.
 //
 // Stability: experimental
-func OpenAPIStreamOf(op *openapi3.Operation) *OpenAPIStream {
+func OpenAPIStreamOf(op *oas.Operation) *OpenAPIStream {
 	if op == nil || op.Responses == nil {
 		return nil
 	}
-	var resps []*openapi3.Response
+	var resps []*oas.Response
 	for _, code := range []int{200, 201} {
 		if r := op.Responses.Status(code); r != nil && r.Value != nil {
 			resps = append(resps, r.Value)
@@ -92,8 +92,8 @@ func OpenAPIStreamOf(op *openapi3.Operation) *OpenAPIStream {
 	return nil
 }
 
-func streamOfContent(content openapi3.Content) *OpenAPIStream {
-	byType := map[string]*openapi3.MediaType{}
+func streamOfContent(content oas.Content) *OpenAPIStream {
+	byType := map[string]*oas.MediaType{}
 	for k, mt := range content {
 		if mt == nil || mt.ItemSchema == nil || mt.ItemSchema.Value == nil {
 			continue
@@ -145,7 +145,7 @@ func sseItem(s *OpenAPIStream) {
 	}
 }
 
-func sseDataProp(s *openapi3.Schema) *openapi3.SchemaRef {
+func sseDataProp(s *oas.Schema) *oas.SchemaRef {
 	if s == nil {
 		return nil
 	}
@@ -155,7 +155,7 @@ func sseDataProp(s *openapi3.Schema) *openapi3.SchemaRef {
 	return nil
 }
 
-func isSSEEnvelopeUnion(s *openapi3.Schema) bool {
+func isSSEEnvelopeUnion(s *oas.Schema) bool {
 	variants := s.OneOf
 	if len(variants) == 0 {
 		variants = s.AnyOf

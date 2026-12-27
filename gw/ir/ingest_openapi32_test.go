@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // OpenAPI 3.2 adds the QUERY method as a Path Item field and custom
@@ -49,14 +49,13 @@ const openapi32Spec = `{
   }
 }`
 
-func loadOpenAPI32(t *testing.T) *openapi3.T {
+func loadOpenAPI32(t *testing.T) *oas.T {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapi32Spec))
+	doc, err := parseSpec([]byte(openapi32Spec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	return doc

@@ -3,8 +3,6 @@ package ir
 import (
 	"encoding/json"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 // Regression guard for the enum-number bug: OpenAPI and MCP ingest used to
@@ -73,12 +71,11 @@ const enumNumberSpec = `{
 // Covers both OpenAPI ingest sites: the named-component enum (Color) and the
 // inline property enum (status).
 func TestOpenAPIEnumValuesGetDistinctNumbers(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(enumNumberSpec))
+	doc, err := parseSpec([]byte(enumNumberSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	assertEnumNumbersDistinct(t, IngestOpenAPI(doc))

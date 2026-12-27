@@ -22,7 +22,7 @@ import (
 
 	"github.com/IodeSystems/graphql-go/v3"
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 
 	"github.com/iodesystems/gwag/v2/gw/internal/gqlguard"
 	"github.com/iodesystems/gwag/v2/gw/ir"
@@ -397,7 +397,7 @@ func (g *Gateway) addRegistrations(regs []ServiceRegistration) error {
 			svc.Version = "v1"
 		}
 		g.services = append(g.services, svc)
-		if doc, ok := svc.Origin.(*openapi3.T); ok {
+		if doc, ok := svc.Origin.(*oas.T); ok {
 			for _, op := range ir.UnsupportedOpenAPIOperations(doc) {
 				log.Printf("gat: warning: %s/%s: OpenAPI operation %s is not supported; skipped", svc.Namespace, svc.Version, op)
 			}

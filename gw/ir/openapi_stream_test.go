@@ -1,7 +1,6 @@
 package ir
 
 import (
-	"context"
 	"io"
 	"log"
 	"os"
@@ -10,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 const openapiStreamSpec = `{
@@ -49,14 +48,13 @@ const openapiStreamSpec = `{
     "properties": {"n": {"type": "integer"}, "msg": {"type": "string"}}}}}
 }`
 
-func loadStreamSpec(t *testing.T) (*openapi3.T, *Service) {
+func loadStreamSpec(t *testing.T) (*oas.T, *Service) {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiStreamSpec))
+	doc, err := parseSpec([]byte(openapiStreamSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(context.Background()); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -97,7 +95,7 @@ func TestOpenAPIIngest_StreamedResponses(t *testing.T) {
 		if op.Output == nil || op.Output.Named != c.output || !op.OutputRequired || op.OutputRepeated {
 			t.Errorf("%s: output = %+v required=%v repeated=%v, want %s!", c.op, op.Output, op.OutputRequired, op.OutputRepeated, c.output)
 		}
-		st := OpenAPIStreamOf(op.Origin.(*openapi3.Operation))
+		st := OpenAPIStreamOf(op.Origin.(*oas.Operation))
 		if st == nil || st.MediaType != c.media || st.SSEData != c.sseData {
 			t.Errorf("%s: stream = %+v, want %s sseData=%v", c.op, st, c.media, c.sseData)
 		}

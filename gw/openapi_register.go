@@ -3,7 +3,7 @@ package gateway
 import (
 	"fmt"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
@@ -17,7 +17,7 @@ import (
 // IR walk that feeds the renderer is the simplest way to keep them
 // in sync as ops are added / hidden / filtered.
 //
-// Each Operation carries `*openapi3.Operation` on op.Origin (set by
+// Each Operation carries `*oas.Operation` on op.Origin (set by
 // IngestOpenAPI) so the dispatcher's parameter encoding keeps using
 // kin-openapi's shape. The IR is the type contract; the OpenAPI doc
 // stays the wire contract.
@@ -72,7 +72,7 @@ func (g *Gateway) registerOpenAPIDispatchersLocked(svcs []*ir.Service) error {
 		}
 		enums := ir.EnumRenames(svc)
 		for _, op := range svc.Operations {
-			openAPIOp, _ := op.Origin.(*openapi3.Operation)
+			openAPIOp, _ := op.Origin.(*oas.Operation)
 			if openAPIOp == nil {
 				return fmt.Errorf("openapi: ingest dropped op origin for %s/%s/%s", svc.Namespace, svc.Version, op.Name)
 			}

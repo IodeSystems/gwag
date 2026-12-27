@@ -12,7 +12,6 @@ import (
 	"connectrpc.com/connect"
 	graphql "github.com/IodeSystems/graphql-go/v3"
 	"github.com/IodeSystems/graphql-go/v3/gqlerrors"
-	"github.com/getkin/kin-openapi/openapi3"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -25,6 +24,7 @@ import (
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 const byoSpec = `{
@@ -76,7 +76,7 @@ func byoUpstream(t *testing.T) *httptest.Server {
 
 func newByoGat(t *testing.T, spec, baseURL string) (*gat.Gateway, *httptest.Server, *descriptorpb.FileDescriptorSet) {
 	t.Helper()
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
+	doc, err := oas.Parse([]byte(spec))
 	if err != nil {
 		t.Fatal(err)
 	}

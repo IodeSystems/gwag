@@ -9,10 +9,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // TestEnumRename_Gat: on the gat lite path an enum value that is not a
@@ -36,7 +35,7 @@ func TestEnumRename_Gat(t *testing.T) {
 		_, _ = io.WriteString(w, `{"c":"a-b","cs":["true","ok"]}`)
 	}))
 	t.Cleanup(srv.Close)
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
+	doc, err := oas.Parse([]byte(spec))
 	if err != nil {
 		t.Fatal(err)
 	}

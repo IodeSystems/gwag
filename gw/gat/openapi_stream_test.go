@@ -10,10 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 const tickStreamSpec = `{
@@ -96,7 +95,7 @@ func tickUpstream(t *testing.T) (*httptest.Server, chan struct{}) {
 func newStreamGat(t *testing.T) (*httptest.Server, chan struct{}) {
 	t.Helper()
 	up, gone := tickUpstream(t)
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(tickStreamSpec))
+	doc, err := oas.Parse([]byte(tickStreamSpec))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +233,7 @@ func TestOpenAPIStream_UnionItemSchema(t *testing.T) {
 		fmt.Fprint(w, "{\"kind\":\"cat\",\"lives\":9}\n{\"kind\":\"dog\",\"good\":true}\n")
 	}))
 	defer up.Close()
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(unionStreamSpec))
+	doc, err := oas.Parse([]byte(unionStreamSpec))
 	if err != nil {
 		t.Fatal(err)
 	}

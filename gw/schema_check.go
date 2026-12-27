@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	graphql "github.com/IodeSystems/graphql-go/v3"
-	"github.com/getkin/kin-openapi/openapi3"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -372,11 +371,9 @@ func (g *Gateway) checkPreparedLocked(prep []preparedBinding) error {
 		case p.isGraphQL:
 			c.graphql = &graphQLSource{rawIntrospection: p.graphqlIntrospection}
 		case p.isOpenAPI:
-			loader := openapi3.NewLoader()
-			loader.IsExternalRefsAllowed = false
-			doc, err := loader.LoadFromData(p.openAPISpec)
+			doc, err := loadOpenAPISpec(p.openAPISpec, false)
 			if err != nil {
-				return fmt.Errorf("controlplane: %s/%s: parse openapi spec: %w", key.namespace, key.version, err)
+				return fmt.Errorf("controlplane: %s/%s: openapi spec: %w", key.namespace, key.version, err)
 			}
 			c.openapi = &openAPISource{doc: doc}
 		default:

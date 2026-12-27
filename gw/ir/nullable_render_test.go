@@ -3,8 +3,6 @@ package ir
 import (
 	"strings"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 // nullableSpec: a required field that is also `nullable:true` (must be present,
@@ -43,12 +41,11 @@ const nullableSpec = `{
 }`
 
 func TestOpenAPINullableRequiredRendersNullable(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(nullableSpec))
+	doc, err := parseSpec([]byte(nullableSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -128,12 +125,11 @@ const arrayItemSpec = `{
 }`
 
 func TestOpenAPIArrayItemNonNull(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(arrayItemSpec))
+	doc, err := parseSpec([]byte(arrayItemSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -196,12 +192,11 @@ const nullableArraySpec = `{
 }`
 
 func TestNonNullRequiredListsOption(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(nullableArraySpec))
+	doc, err := parseSpec([]byte(nullableArraySpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	render := func(nonNull bool) string {

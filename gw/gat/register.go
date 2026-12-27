@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
@@ -246,8 +246,7 @@ func (g *Gateway) ingestHumaService(doc *huma.OpenAPI, api huma.API, captured []
 		return nil, fmt.Errorf("gat: marshal huma OpenAPI: %w", err)
 	}
 
-	loader := openapi3.NewLoader()
-	odoc, err := loader.LoadFromData(specBytes)
+	odoc, err := oas.Parse(specBytes)
 	if err != nil {
 		return nil, fmt.Errorf("gat: parse huma OpenAPI: %w", err)
 	}

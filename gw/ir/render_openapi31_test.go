@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // openapi30Spec uses every 3.0 schema form the 3.1 conversion rewrites.
@@ -67,14 +67,13 @@ const openapi30RefSpec = `{
   }
 }`
 
-func loadSpec(t *testing.T, raw []byte) *openapi3.T {
+func loadSpec(t *testing.T, raw []byte) *oas.T {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData(raw)
+	doc, err := parseSpec(raw)
 	if err != nil {
 		t.Fatalf("load: %v\n%s", err, raw)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate %s: %v\n%s", doc.OpenAPI, err, raw)
 	}
 	return doc
@@ -158,7 +157,7 @@ func TestRenderOpenAPIWith_31(t *testing.T) {
 	}
 
 	props := out.Components.Schemas["Item"].Value.Properties
-	typeOf := func(s *openapi3.Schema) []string { return []string(*s.Type) }
+	typeOf := func(s *oas.Schema) []string { return []string(*s.Type) }
 	if got := typeOf(props["note"].Value); fmt.Sprint(got) != "[string null]" {
 		t.Errorf("note type = %v", got)
 	}
@@ -197,7 +196,7 @@ func TestRenderOpenAPIWith_31NullableRef(t *testing.T) {
 		s := props[name].Value
 		if len(s.AllOf) != 0 || len(s.OneOf) != 2 ||
 			s.OneOf[0].Ref != "#/components/schemas/Item" ||
-			!s.OneOf[1].Value.Type.Is(openapi3.TypeNull) {
+			!s.OneOf[1].Value.Type.Is(oas.TypeNull) {
 			t.Errorf("%s = %s", name, mustJSON(t, s))
 		}
 	}

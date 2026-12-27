@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 const validateExtSpec = `{
@@ -55,9 +55,9 @@ const validateExtSpec = `{
   }
 }`
 
-func validateExtOp(t *testing.T, path, method string) *openapi3.Operation {
+func validateExtOp(t *testing.T, path, method string) *oas.Operation {
 	t.Helper()
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(validateExtSpec))
+	doc, err := parseSpec([]byte(validateExtSpec))
 	if err != nil {
 		t.Fatal(err)
 	}

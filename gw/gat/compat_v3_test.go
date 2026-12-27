@@ -13,10 +13,10 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
-	"github.com/getkin/kin-openapi/openapi3"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 const compatSpec = `{
@@ -67,7 +67,7 @@ func newCompatGat(t *testing.T, opts ...func(*gat.Gateway)) *compatGat {
 		_, _ = io.WriteString(w, `{"id":"x"}`)
 	}))
 	t.Cleanup(srv.Close)
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(compatSpec))
+	doc, err := oas.Parse([]byte(compatSpec))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestCompat_GatScalarOutput(t *testing.T) {
 	spec := `{"openapi":"3.0.0","info":{"title":"o","version":"1"},
  "paths":{"/o":{"get":{"operationId":"out","responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Out"}}}}}}}},
  "components":{"schemas":{"Out":{"type":"object","properties":{"i":{"type":"integer"},"s":{"type":"string"},"b":{"type":"boolean"}}}}}}`
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
+	doc, err := oas.Parse([]byte(spec))
 	if err != nil {
 		t.Fatal(err)
 	}

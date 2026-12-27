@@ -1,13 +1,13 @@
 package irproto
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
+	"github.com/iodesystems/gwag/v2/gw/ir/oaskin"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -73,18 +73,18 @@ func TestOpenAPIRender_32MethodsCrossKind(t *testing.T) {
 	if item.Query != nil || len(item.AdditionalOperations) != 0 {
 		t.Fatalf("3.0 output carries 3.2 fields")
 	}
-	extra, _ := item.Extensions[xAdditionalOperations].(map[string]*openapi3.Operation)
+	extra, _ := item.Extensions[xAdditionalOperations].(map[string]*oas.Operation)
 	for _, m := range []string{"QUERY", "PURGE", "LINK"} {
 		if extra[m] == nil {
 			t.Errorf("%s missing from %s: %v", m, xAdditionalOperations, extra)
 		}
 	}
-	if err := doc.Validate(context.Background()); err != nil {
-		t.Fatalf("rendered 3.0 doc invalid: %v", err)
-	}
 	b, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
+	}
+	if _, err := oaskin.Load(b, oaskin.Options{Validate: true}); err != nil {
+		t.Fatalf("rendered 3.0 doc invalid: %v", err)
 	}
 	if !strings.Contains(string(b), `"x-additional-operations":{`) {
 		t.Fatalf("marshalled doc lacks extension: %s", b)
@@ -163,8 +163,7 @@ func TestOpenAPIStream_Renders(t *testing.T) {
 // IR.Ref and re-emitted both as a GraphQL @ref doc line and as a proto
 // method leading comment (SourceCodeInfo).
 func TestOpenAPIRefCarriage(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiSpecWithRef))
+	doc, err := oaskin.Load([]byte(openapiSpecWithRef), oaskin.Options{})
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // minimal OpenAPI spec with one path, one schema component, and a
@@ -80,14 +80,13 @@ const openapiTestSpec = `{
 
 // loadOpenAPI parses the test spec into a kin-openapi document.
 // Helper kept tiny so the test files stay focused on assertions.
-func loadOpenAPI(t *testing.T) *openapi3.T {
+func loadOpenAPI(t *testing.T) *oas.T {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiTestSpec))
+	doc, err := parseSpec([]byte(openapiTestSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	return doc
@@ -176,13 +175,13 @@ func TestOpenAPIRoundtripOriginShortcut(t *testing.T) {
 	doc := loadOpenAPI(t)
 	svc := IngestOpenAPI(doc)
 
-	// Same-kind shortcut: render returns the captured *openapi3.T.
+	// Same-kind shortcut: render returns the captured *oas.T.
 	out, err := RenderOpenAPI(svc)
 	if err != nil {
 		t.Fatalf("RenderOpenAPI: %v", err)
 	}
 	if out != doc {
-		t.Errorf("expected same-kind render to return the captured *openapi3.T verbatim")
+		t.Errorf("expected same-kind render to return the captured *oas.T verbatim")
 	}
 }
 
@@ -258,12 +257,11 @@ const openapiUnionSpec = `{
 }`
 
 func TestOpenAPIIngest_OneOf(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiUnionSpec))
+	doc, err := parseSpec([]byte(openapiUnionSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 
@@ -312,12 +310,11 @@ func TestOpenAPIIngest_DiscriminatorMapping(t *testing.T) {
     }
   }
 }`
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(spec))
+	doc, err := parseSpec([]byte(spec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -361,12 +358,11 @@ func TestOpenAPIIngest_InlineOneOf(t *testing.T) {
     }
   }
 }`
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(spec))
+	doc, err := parseSpec([]byte(spec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -463,12 +459,11 @@ func TestOpenAPIIngest_InlineObject(t *testing.T) {
     }
   }
 }`
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(spec))
+	doc, err := parseSpec([]byte(spec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -518,12 +513,11 @@ func TestOpenAPIIngest_InlineObject(t *testing.T) {
 // render: clear Origin so the renderer takes the synthesis path,
 // then verify oneOf comes back out with $ref-shaped variants.
 func TestOpenAPIRoundtripSynthesis_OneOf(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiUnionSpec))
+	doc, err := parseSpec([]byte(openapiUnionSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -594,12 +588,11 @@ func TestOpenAPIIngest_InlineUnionVariants(t *testing.T) {
     }
   }
 }`
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(spec))
+	doc, err := parseSpec([]byte(spec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)
@@ -662,8 +655,7 @@ func TestOpenAPIIngest_InlineUnionScalarVariantUnsupported(t *testing.T) {
     }
   }
 }`
-	loader := openapi3.NewLoader()
-	doc, _ := loader.LoadFromData([]byte(spec))
+	doc, _ := parseSpec([]byte(spec))
 	svc := IngestOpenAPI(doc)
 	for name, ty := range svc.Types {
 		if ty.TypeKind == TypeUnion {

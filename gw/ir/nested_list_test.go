@@ -3,8 +3,6 @@ package ir
 import (
 	"strings"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 // A list whose element is a list (OpenAPI array of array, GraphQL
@@ -39,7 +37,7 @@ const nestedListSpec = `{
 
 func nestedListService(t *testing.T) *Service {
 	t.Helper()
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(nestedListSpec))
+	doc, err := parseSpec([]byte(nestedListSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}

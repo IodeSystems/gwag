@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // OpenAPI30Version is the "openapi" field of a document that
@@ -51,9 +51,9 @@ var defaultSchemaDialects = map[string]bool{
 // downcastOpenAPI returns a copy of doc (an OpenAPI 3.1 or 3.2
 // document) as the target version, "3.0" or "3.1". The conversion
 // works on the JSON form so that every member survives, including the
-// ones kin-openapi keeps only as raw siblings ($ref siblings, unknown
+// ones the oas model keeps only as raw members ($ref siblings, unknown
 // keywords). doc is not modified.
-func downcastOpenAPI(doc *openapi3.T, target string) (*openapi3.T, error) {
+func downcastOpenAPI(doc *oas.T, target string) (*oas.T, error) {
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("openapi %s: marshal: %w", target, err)
@@ -80,7 +80,7 @@ func downcastOpenAPI(doc *openapi3.T, target string) (*openapi3.T, error) {
 	if err != nil {
 		return nil, fmt.Errorf("openapi %s: encode: %w", target, err)
 	}
-	res := &openapi3.T{}
+	res := &oas.T{}
 	if err := json.Unmarshal(out, res); err != nil {
 		return nil, fmt.Errorf("openapi %s: copy: %w", target, err)
 	}
@@ -372,7 +372,7 @@ func (c *downcaster) pathItemAt(parent jmap, key, ptr string) {
 		}
 		if op, ok := item["query"]; ok {
 			delete(item, "query")
-			move(openapi3.MethodQuery, op)
+			move(oas.MethodQuery, op)
 		}
 		if ops, ok := item["additionalOperations"].(jmap); ok {
 			delete(item, "additionalOperations")
@@ -608,6 +608,9 @@ func (c *downcaster) components(comps jmap) {
 			for name := range c.mtls {
 				moved[name] = ss[name]
 				delete(ss, name)
+			}
+			if len(ss) == 0 {
+				delete(comps, "securitySchemes")
 			}
 			b, _ := comps[xOAS31].(jmap)
 			if b == nil {

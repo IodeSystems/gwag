@@ -5,17 +5,17 @@ import (
 	"io"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // TestBuildOpenAPIRequest_NullParams: a null path or query argument
 // sends no parameter (never "<nil>"), a null list item is skipped, and
 // numbers have no exponent form.
 func TestBuildOpenAPIRequest_NullParams(t *testing.T) {
-	param := func(name, in string) *openapi3.ParameterRef {
-		return &openapi3.ParameterRef{Value: &openapi3.Parameter{Name: name, In: in}}
+	param := func(name, in string) *oas.ParameterRef {
+		return &oas.ParameterRef{Value: &oas.Parameter{Name: name, In: in}}
 	}
-	op := &openapi3.Operation{Parameters: openapi3.Parameters{
+	op := &oas.Operation{Parameters: oas.Parameters{
 		param("id", "path"), param("s", "query"), param("tags", "query"), param("f", "query"),
 	}}
 	cases := []struct {

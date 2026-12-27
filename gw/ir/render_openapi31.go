@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // OpenAPI31Version is the "openapi" field RenderOpenAPIWith writes
@@ -77,7 +77,7 @@ func openAPIMajorMinor(v string) string {
 // copy; the service's Origin spec is not modified.
 //
 // Stability: experimental
-func RenderOpenAPIWith(svc *Service, opts RenderOpenAPIOptions) (*openapi3.T, error) {
+func RenderOpenAPIWith(svc *Service, opts RenderOpenAPIOptions) (*oas.T, error) {
 	doc, err := RenderOpenAPI(svc)
 	if err != nil {
 		return nil, err
@@ -105,7 +105,7 @@ func RenderOpenAPIWith(svc *Service, opts RenderOpenAPIOptions) (*openapi3.T, er
 // schemas shared with svc.Origin (the same-kind shortcut returns them
 // as-is) are never written to; $ref targets come back as plain refs.
 // Members a 3.0 down-conversion kept in x-gwag-oas31 go back in place.
-func toOpenAPI31(doc *openapi3.T) (*openapi3.T, error) {
+func toOpenAPI31(doc *oas.T) (*oas.T, error) {
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("openapi 3.1: marshal: %w", err)
@@ -113,7 +113,7 @@ func toOpenAPI31(doc *openapi3.T) (*openapi3.T, error) {
 	if raw, err = restoreOAS31(raw); err != nil {
 		return nil, fmt.Errorf("openapi 3.1: restore: %w", err)
 	}
-	out := &openapi3.T{}
+	out := &oas.T{}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return nil, fmt.Errorf("openapi 3.1: copy: %w", err)
 	}
@@ -126,32 +126,32 @@ func toOpenAPI31(doc *openapi3.T) (*openapi3.T, error) {
 // components, and the parameters, headers, request bodies and
 // responses of every path, callback and component. fn is applied
 // parent-first and recurses into sub-schemas itself.
-func walkDocSchemas(doc *openapi3.T, fn func(*openapi3.SchemaRef)) {
-	content := func(c openapi3.Content) {
+func walkDocSchemas(doc *oas.T, fn func(*oas.SchemaRef)) {
+	content := func(c oas.Content) {
 		for _, mt := range c {
 			if mt != nil {
 				fn(mt.Schema)
 			}
 		}
 	}
-	param := func(p *openapi3.ParameterRef) {
+	param := func(p *oas.ParameterRef) {
 		if p != nil && p.Value != nil {
 			fn(p.Value.Schema)
 			content(p.Value.Content)
 		}
 	}
-	header := func(h *openapi3.HeaderRef) {
+	header := func(h *oas.HeaderRef) {
 		if h != nil && h.Value != nil {
 			fn(h.Value.Schema)
 			content(h.Value.Content)
 		}
 	}
-	body := func(b *openapi3.RequestBodyRef) {
+	body := func(b *oas.RequestBodyRef) {
 		if b != nil && b.Value != nil {
 			content(b.Value.Content)
 		}
 	}
-	response := func(r *openapi3.ResponseRef) {
+	response := func(r *oas.ResponseRef) {
 		if r != nil && r.Value != nil {
 			content(r.Value.Content)
 			for _, h := range r.Value.Headers {
@@ -159,8 +159,8 @@ func walkDocSchemas(doc *openapi3.T, fn func(*openapi3.SchemaRef)) {
 			}
 		}
 	}
-	var pathItem func(*openapi3.PathItem)
-	pathItem = func(item *openapi3.PathItem) {
+	var pathItem func(*oas.PathItem)
+	pathItem = func(item *oas.PathItem) {
 		if item == nil {
 			return
 		}
@@ -223,7 +223,7 @@ func walkDocSchemas(doc *openapi3.T, fn func(*openapi3.SchemaRef)) {
 // schemaTo31 rewrites one schema and its sub-schemas from 3.0 forms
 // to 3.1 forms. A $ref is left alone: the copy has no Value behind it,
 // and its target is reached through components.
-func schemaTo31(ref *openapi3.SchemaRef) {
+func schemaTo31(ref *oas.SchemaRef) {
 	if ref == nil || ref.Ref != "" || ref.Value == nil {
 		return
 	}
@@ -233,9 +233,9 @@ func schemaTo31(ref *openapi3.SchemaRef) {
 		s.Nullable = false
 		switch {
 		case s.Type != nil && len(*s.Type) > 0:
-			if !s.Type.Includes(openapi3.TypeNull) {
-				t := append(openapi3.Types{}, *s.Type...)
-				t = append(t, openapi3.TypeNull)
+			if !s.Type.Includes(oas.TypeNull) {
+				t := append(oas.Types{}, *s.Type...)
+				t = append(t, oas.TypeNull)
 				s.Type = &t
 			}
 			if len(s.Enum) > 0 && !enumHasNull(s.Enum) {
@@ -248,11 +248,11 @@ func schemaTo31(ref *openapi3.SchemaRef) {
 		case len(s.AllOf) == 1:
 			// `allOf: [$ref], nullable: true` is the 3.0 way to make a
 			// reference nullable.
-			s.OneOf = openapi3.SchemaRefs{s.AllOf[0], nullSchema()}
+			s.OneOf = oas.SchemaRefs{s.AllOf[0], nullSchema()}
 			s.AllOf = nil
 		case len(s.AllOf) > 1:
-			all := &openapi3.SchemaRef{Value: &openapi3.Schema{AllOf: s.AllOf}}
-			s.OneOf = openapi3.SchemaRefs{all, nullSchema()}
+			all := &oas.SchemaRef{Value: &oas.Schema{AllOf: s.AllOf}}
+			s.OneOf = oas.SchemaRefs{all, nullSchema()}
 			s.AllOf = nil
 		}
 		// No type and no composition: the schema already accepts null.
@@ -268,12 +268,12 @@ func schemaTo31(ref *openapi3.SchemaRef) {
 		s.Example = nil
 	}
 
-	for _, list := range []openapi3.SchemaRefs{s.OneOf, s.AnyOf, s.AllOf, s.PrefixItems} {
+	for _, list := range []oas.SchemaRefs{s.OneOf, s.AnyOf, s.AllOf, s.PrefixItems} {
 		for _, sub := range list {
 			schemaTo31(sub)
 		}
 	}
-	for _, m := range []openapi3.Schemas{s.Properties, s.PatternProperties, s.DependentSchemas} {
+	for _, m := range []oas.Schemas{s.Properties, s.PatternProperties, s.DependentSchemas} {
 		for _, sub := range m {
 			schemaTo31(sub)
 		}
@@ -290,19 +290,19 @@ func schemaTo31(ref *openapi3.SchemaRef) {
 // exclusiveTo31 turns a 3.0 boolean bound into a 3.1 numeric one:
 // `minimum: 5, exclusiveMinimum: true` → `exclusiveMinimum: 5`. A false
 // flag is dropped. A numeric bound is already 3.1.
-func exclusiveTo31(b openapi3.ExclusiveBound, limit *float64) (openapi3.ExclusiveBound, *float64) {
+func exclusiveTo31(b oas.ExclusiveBound, limit *float64) (oas.ExclusiveBound, *float64) {
 	if b.Bool == nil {
 		return b, limit
 	}
 	if !*b.Bool || limit == nil {
-		return openapi3.ExclusiveBound{}, limit
+		return oas.ExclusiveBound{}, limit
 	}
 	v := *limit
-	return openapi3.ExclusiveBound{Value: &v}, nil
+	return oas.ExclusiveBound{Value: &v}, nil
 }
 
-func nullSchema() *openapi3.SchemaRef {
-	return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{openapi3.TypeNull}}}
+func nullSchema() *oas.SchemaRef {
+	return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{oas.TypeNull}}}
 }
 
 func enumHasNull(vals []any) bool {

@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/IodeSystems/graphql-go/v3"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
@@ -224,13 +223,9 @@ func TestIRTypeBuilder_OpenAPIOneOf(t *testing.T) {
     }
   }
 }`
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(spec))
+	doc, err := loadOpenAPISpec([]byte(spec), true)
 	if err != nil {
 		t.Fatalf("load: %v", err)
-	}
-	if err := doc.Validate(loader.Context); err != nil {
-		t.Fatalf("validate: %v", err)
 	}
 	svc := ir.IngestOpenAPI(doc)
 

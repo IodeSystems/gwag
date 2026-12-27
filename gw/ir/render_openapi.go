@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // RenderOpenAPI projects svc onto an OpenAPI 3.0 document.
@@ -23,9 +23,9 @@ import (
 //     representable.
 //
 // Stability: stable
-func RenderOpenAPI(svc *Service) (*openapi3.T, error) {
+func RenderOpenAPI(svc *Service) (*oas.T, error) {
 	if svc.OriginKind == KindOpenAPI {
-		if doc, ok := svc.Origin.(*openapi3.T); ok && doc != nil {
+		if doc, ok := svc.Origin.(*oas.T); ok && doc != nil {
 			return doc, nil
 		}
 	}
@@ -33,16 +33,16 @@ func RenderOpenAPI(svc *Service) (*openapi3.T, error) {
 	if svc.Version != "" {
 		title = svc.Namespace + " " + svc.Version
 	}
-	doc := &openapi3.T{
+	doc := &oas.T{
 		OpenAPI: "3.0.0",
-		Info: &openapi3.Info{
+		Info: &oas.Info{
 			Title:       title,
 			Version:     svc.Version,
 			Description: svc.Description,
 		},
-		Paths: &openapi3.Paths{},
-		Components: &openapi3.Components{
-			Schemas: openapi3.Schemas{},
+		Paths: &oas.Paths{},
+		Components: &oas.Components{
+			Schemas: oas.Schemas{},
 		},
 	}
 
@@ -114,7 +114,7 @@ func RenderOpenAPI(svc *Service) (*openapi3.T, error) {
 		oop := renderOpenAPIOp(svc, op, method)
 		item := doc.Paths.Value(path)
 		if item == nil {
-			item = &openapi3.PathItem{}
+			item = &oas.PathItem{}
 			doc.Paths.Set(path, item)
 		}
 		switch method {
@@ -135,9 +135,9 @@ func RenderOpenAPI(svc *Service) (*openapi3.T, error) {
 			if item.Extensions == nil {
 				item.Extensions = map[string]any{}
 			}
-			extra, _ := item.Extensions[xAdditionalOperations].(map[string]*openapi3.Operation)
+			extra, _ := item.Extensions[xAdditionalOperations].(map[string]*oas.Operation)
 			if extra == nil {
-				extra = map[string]*openapi3.Operation{}
+				extra = map[string]*oas.Operation{}
 				item.Extensions[xAdditionalOperations] = extra
 			}
 			extra[method] = oop
@@ -146,13 +146,13 @@ func RenderOpenAPI(svc *Service) (*openapi3.T, error) {
 	return doc, nil
 }
 
-func renderOpenAPIObject(t *Type) *openapi3.SchemaRef {
+func renderOpenAPIObject(t *Type) *oas.SchemaRef {
 	if t.OriginKind == KindOpenAPI {
-		if r, ok := t.Origin.(*openapi3.SchemaRef); ok && r != nil {
+		if r, ok := t.Origin.(*oas.SchemaRef); ok && r != nil {
 			return r
 		}
 	}
-	props := openapi3.Schemas{}
+	props := oas.Schemas{}
 	required := []string{}
 	for _, f := range t.Fields {
 		props[f.Name] = renderOpenAPIFieldSchema(f)
@@ -160,9 +160,9 @@ func renderOpenAPIObject(t *Type) *openapi3.SchemaRef {
 			required = append(required, f.Name)
 		}
 	}
-	return &openapi3.SchemaRef{
-		Value: &openapi3.Schema{
-			Type:        &openapi3.Types{"object"},
+	return &oas.SchemaRef{
+		Value: &oas.Schema{
+			Type:        &oas.Types{"object"},
 			Description: t.Description,
 			Properties:  props,
 			Required:    required,
@@ -172,40 +172,40 @@ func renderOpenAPIObject(t *Type) *openapi3.SchemaRef {
 
 // renderOpenAPIUnion projects a TypeUnion into an OpenAPI oneOf
 // schema with one $ref per Variant. Same-kind shortcut returns the
-// captured *openapi3.SchemaRef when present so discriminator
+// captured *oas.SchemaRef when present so discriminator
 // metadata round-trips verbatim. On the synthesis path the canonical
 // DiscriminatorProperty / DiscriminatorMapping fields populate
 // schema.discriminator.
-func renderOpenAPIUnion(t *Type) *openapi3.SchemaRef {
+func renderOpenAPIUnion(t *Type) *oas.SchemaRef {
 	if t.OriginKind == KindOpenAPI {
-		if r, ok := t.Origin.(*openapi3.SchemaRef); ok && r != nil {
+		if r, ok := t.Origin.(*oas.SchemaRef); ok && r != nil {
 			return r
 		}
 	}
-	refs := make([]*openapi3.SchemaRef, 0, len(t.Variants))
+	refs := make([]*oas.SchemaRef, 0, len(t.Variants))
 	for _, v := range t.Variants {
-		refs = append(refs, &openapi3.SchemaRef{Ref: "#/components/schemas/" + v})
+		refs = append(refs, &oas.SchemaRef{Ref: "#/components/schemas/" + v})
 	}
-	schema := &openapi3.Schema{
+	schema := &oas.Schema{
 		Description: t.Description,
 		OneOf:       refs,
 	}
 	if t.DiscriminatorProperty != "" {
-		d := &openapi3.Discriminator{PropertyName: t.DiscriminatorProperty}
+		d := &oas.Discriminator{PropertyName: t.DiscriminatorProperty}
 		if len(t.DiscriminatorMapping) > 0 {
-			d.Mapping = map[string]openapi3.MappingRef{}
+			d.Mapping = map[string]oas.MappingRef{}
 			for k, name := range t.DiscriminatorMapping {
-				d.Mapping[k] = openapi3.MappingRef{Ref: "#/components/schemas/" + name}
+				d.Mapping[k] = oas.MappingRef{Ref: "#/components/schemas/" + name}
 			}
 		}
 		schema.Discriminator = d
 	}
-	return &openapi3.SchemaRef{Value: schema}
+	return &oas.SchemaRef{Value: schema}
 }
 
-func renderOpenAPIEnum(t *Type) *openapi3.SchemaRef {
+func renderOpenAPIEnum(t *Type) *oas.SchemaRef {
 	if t.OriginKind == KindOpenAPI {
-		if r, ok := t.Origin.(*openapi3.SchemaRef); ok && r != nil {
+		if r, ok := t.Origin.(*oas.SchemaRef); ok && r != nil {
 			return r
 		}
 	}
@@ -213,9 +213,9 @@ func renderOpenAPIEnum(t *Type) *openapi3.SchemaRef {
 	for i, ev := range t.Enum {
 		enumVals[i] = ev.Name
 	}
-	return &openapi3.SchemaRef{
-		Value: &openapi3.Schema{
-			Type:        &openapi3.Types{"string"},
+	return &oas.SchemaRef{
+		Value: &oas.Schema{
+			Type:        &oas.Types{"string"},
 			Description: t.Description,
 			Enum:        enumVals,
 		},
@@ -225,21 +225,21 @@ func renderOpenAPIEnum(t *Type) *openapi3.SchemaRef {
 // renderOpenAPIArgFieldSchema is the *Arg counterpart of
 // renderOpenAPIFieldSchema. Used by the proto-unary requestBody
 // synthesis path where args collapse into one body schema.
-func renderOpenAPIArgFieldSchema(a *Arg) *openapi3.SchemaRef {
+func renderOpenAPIArgFieldSchema(a *Arg) *oas.SchemaRef {
 	if a.Repeated {
-		return &openapi3.SchemaRef{
-			Value: &openapi3.Schema{
-				Type:  &openapi3.Types{"array"},
+		return &oas.SchemaRef{
+			Value: &oas.Schema{
+				Type:  &oas.Types{"array"},
 				Items: openapiItemSchema(renderOpenAPIRefForType(a.Type), a.ItemRequired),
 			},
 		}
 	}
 	if a.Type.IsMap() {
 		val := renderOpenAPIRefForType(a.Type.Map.ValueType)
-		return &openapi3.SchemaRef{
-			Value: &openapi3.Schema{
-				Type: &openapi3.Types{"object"},
-				AdditionalProperties: openapi3.AdditionalProperties{
+		return &oas.SchemaRef{
+			Value: &oas.Schema{
+				Type: &oas.Types{"object"},
+				AdditionalProperties: oas.AdditionalProperties{
 					Schema: val,
 				},
 			},
@@ -248,11 +248,11 @@ func renderOpenAPIArgFieldSchema(a *Arg) *openapi3.SchemaRef {
 	return renderOpenAPIRefForType(a.Type)
 }
 
-func renderOpenAPIFieldSchema(f *Field) *openapi3.SchemaRef {
+func renderOpenAPIFieldSchema(f *Field) *oas.SchemaRef {
 	if f.Repeated {
-		arr := &openapi3.SchemaRef{
-			Value: &openapi3.Schema{
-				Type:  &openapi3.Types{"array"},
+		arr := &oas.SchemaRef{
+			Value: &oas.Schema{
+				Type:  &oas.Types{"array"},
 				Items: openapiItemSchema(renderOpenAPIRefForType(f.Type), f.ItemRequired),
 			},
 		}
@@ -263,10 +263,10 @@ func renderOpenAPIFieldSchema(f *Field) *openapi3.SchemaRef {
 	}
 	if f.Type.IsMap() {
 		val := renderOpenAPIRefForType(f.Type.Map.ValueType)
-		return &openapi3.SchemaRef{
-			Value: &openapi3.Schema{
-				Type: &openapi3.Types{"object"},
-				AdditionalProperties: openapi3.AdditionalProperties{
+		return &oas.SchemaRef{
+			Value: &oas.Schema{
+				Type: &oas.Types{"object"},
+				AdditionalProperties: oas.AdditionalProperties{
 					Schema: val,
 				},
 			},
@@ -280,7 +280,7 @@ func renderOpenAPIFieldSchema(f *Field) *openapi3.SchemaRef {
 
 // openapiItemSchema marks a list element nullable unless the IR says
 // each element is non-null.
-func openapiItemSchema(elem *openapi3.SchemaRef, itemRequired bool) *openapi3.SchemaRef {
+func openapiItemSchema(elem *oas.SchemaRef, itemRequired bool) *oas.SchemaRef {
 	if itemRequired {
 		return elem
 	}
@@ -291,44 +291,44 @@ func openapiItemSchema(elem *openapi3.SchemaRef, itemRequired bool) *openapi3.Sc
 // the 3.1 downcaster converts from. A $ref cannot carry siblings, so
 // it becomes `allOf: [$ref], nullable: true`; an inline schema gets
 // `nullable: true` on a copy.
-func openapiNullable(ref *openapi3.SchemaRef) *openapi3.SchemaRef {
+func openapiNullable(ref *oas.SchemaRef) *oas.SchemaRef {
 	if ref == nil {
 		return ref
 	}
 	if ref.Ref != "" || ref.Value == nil {
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{
-			AllOf:    openapi3.SchemaRefs{ref},
+		return &oas.SchemaRef{Value: &oas.Schema{
+			AllOf:    oas.SchemaRefs{ref},
 			Nullable: true,
 		}}
 	}
 	v := *ref.Value
 	v.Nullable = true
-	return &openapi3.SchemaRef{Value: &v}
+	return &oas.SchemaRef{Value: &v}
 }
 
-func renderOpenAPIRefForType(r TypeRef) *openapi3.SchemaRef {
+func renderOpenAPIRefForType(r TypeRef) *oas.SchemaRef {
 	if r.ScalarName != "" && r.IsBuiltin() {
 		ref := primitiveOpenAPI(r.Builtin)
 		ref.Value.Extensions = map[string]any{ScalarExtension: r.ScalarName}
 		return ref
 	}
 	if r.IsNamed() {
-		return &openapi3.SchemaRef{Ref: "#/components/schemas/" + r.Named}
+		return &oas.SchemaRef{Ref: "#/components/schemas/" + r.Named}
 	}
 	if r.IsMap() {
-		return &openapi3.SchemaRef{
-			Value: &openapi3.Schema{
-				Type: &openapi3.Types{"object"},
-				AdditionalProperties: openapi3.AdditionalProperties{
+		return &oas.SchemaRef{
+			Value: &oas.Schema{
+				Type: &oas.Types{"object"},
+				AdditionalProperties: oas.AdditionalProperties{
 					Schema: renderOpenAPIRefForType(r.Map.ValueType),
 				},
 			},
 		}
 	}
 	if r.IsList() {
-		return &openapi3.SchemaRef{
-			Value: &openapi3.Schema{
-				Type:  &openapi3.Types{"array"},
+		return &oas.SchemaRef{
+			Value: &oas.Schema{
+				Type:  &oas.Types{"array"},
 				Items: openapiItemSchema(renderOpenAPIRefForType(r.List.Elem), r.List.ItemRequired),
 			},
 		}
@@ -336,33 +336,33 @@ func renderOpenAPIRefForType(r TypeRef) *openapi3.SchemaRef {
 	return primitiveOpenAPI(r.Builtin)
 }
 
-func primitiveOpenAPI(s ScalarKind) *openapi3.SchemaRef {
+func primitiveOpenAPI(s ScalarKind) *oas.SchemaRef {
 	switch s {
 	case ScalarBool:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"boolean"}}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"boolean"}}}
 	case ScalarBytes:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}, Format: "byte"}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"string"}, Format: "byte"}}
 	case ScalarInt32, ScalarUInt32:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"integer"}, Format: "int32"}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"integer"}, Format: "int32"}}
 	case ScalarInt64, ScalarUInt64:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"integer"}, Format: "int64"}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"integer"}, Format: "int64"}}
 	case ScalarFloat:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"number"}, Format: "float"}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"number"}, Format: "float"}}
 	case ScalarDouble:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"number"}, Format: "double"}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"number"}, Format: "double"}}
 	case ScalarTimestamp:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}, Format: "date-time"}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"string"}, Format: "date-time"}}
 	case ScalarID, ScalarString:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"string"}}}
 	case ScalarUpload:
-		return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}, Format: "binary"}}
+		return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"string"}, Format: "binary"}}
 	}
-	return &openapi3.SchemaRef{Value: &openapi3.Schema{Type: &openapi3.Types{"string"}}}
+	return &oas.SchemaRef{Value: &oas.Schema{Type: &oas.Types{"string"}}}
 }
 
 // renderOpenAPIOutputSchema is the response schema for op's output,
 // with its list wrapping (OutputRepeated, OutputItemRequired).
-func renderOpenAPIOutputSchema(op *Operation) *openapi3.SchemaRef {
+func renderOpenAPIOutputSchema(op *Operation) *oas.SchemaRef {
 	return renderOpenAPIArgFieldSchema(&Arg{
 		Type:         *op.Output,
 		Repeated:     op.OutputRepeated,
@@ -370,17 +370,17 @@ func renderOpenAPIOutputSchema(op *Operation) *openapi3.SchemaRef {
 	})
 }
 
-func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Operation {
+func renderOpenAPIOp(svc *Service, op *Operation, method string) *oas.Operation {
 	if op.OriginKind == KindOpenAPI {
-		if oop, ok := op.Origin.(*openapi3.Operation); ok && oop != nil {
+		if oop, ok := op.Origin.(*oas.Operation); ok && oop != nil {
 			return oop
 		}
 	}
-	out := &openapi3.Operation{
+	out := &oas.Operation{
 		OperationID: op.Name,
 		Description: op.Description,
 		Tags:        op.Tags,
-		Responses:   openapi3.NewResponses(),
+		Responses:   oas.NewResponses(),
 	}
 	// Carry source-of-truth + annotation metadata as extensions. Same-
 	// kind OpenAPI ops return their origin verbatim above (keeping any
@@ -405,7 +405,7 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 	// (server-streaming → SSE GET) keep the per-arg query shape — the
 	// SSE ingress reads them out of r.URL.Query.
 	if op.OriginKind == KindProto && op.Kind != OpSubscription && len(op.Args) > 0 {
-		props := openapi3.Schemas{}
+		props := oas.Schemas{}
 		var required []string
 		for _, a := range op.Args {
 			props[a.Name] = renderOpenAPIArgFieldSchema(a)
@@ -413,14 +413,14 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 				required = append(required, a.Name)
 			}
 		}
-		out.RequestBody = &openapi3.RequestBodyRef{
-			Value: &openapi3.RequestBody{
+		out.RequestBody = &oas.RequestBodyRef{
+			Value: &oas.RequestBody{
 				Required: len(required) > 0,
-				Content: openapi3.Content{
-					"application/json": &openapi3.MediaType{
-						Schema: &openapi3.SchemaRef{
-							Value: &openapi3.Schema{
-								Type:       &openapi3.Types{"object"},
+				Content: oas.Content{
+					"application/json": &oas.MediaType{
+						Schema: &oas.SchemaRef{
+							Value: &oas.Schema{
+								Type:       &oas.Types{"object"},
 								Properties: props,
 								Required:   required,
 							},
@@ -434,12 +434,12 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 		// becomes a property; binary props re-emit as
 		// string/format:binary. Path/query/header args stay as
 		// Parameters (a multipart op may still have those).
-		props := openapi3.Schemas{}
+		props := oas.Schemas{}
 		var required []string
 		for _, a := range op.Args {
 			if a.OpenAPILocation != "formdata" {
-				out.Parameters = append(out.Parameters, &openapi3.ParameterRef{
-					Value: &openapi3.Parameter{
+				out.Parameters = append(out.Parameters, &oas.ParameterRef{
+					Value: &oas.Parameter{
 						Name:        a.Name,
 						In:          a.OpenAPILocation,
 						Required:    a.Required,
@@ -454,14 +454,14 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 				required = append(required, a.Name)
 			}
 		}
-		out.RequestBody = &openapi3.RequestBodyRef{
-			Value: &openapi3.RequestBody{
+		out.RequestBody = &oas.RequestBodyRef{
+			Value: &oas.RequestBody{
 				Required: len(required) > 0,
-				Content: openapi3.Content{
-					"multipart/form-data": &openapi3.MediaType{
-						Schema: &openapi3.SchemaRef{
-							Value: &openapi3.Schema{
-								Type:       &openapi3.Types{"object"},
+				Content: oas.Content{
+					"multipart/form-data": &oas.MediaType{
+						Schema: &oas.SchemaRef{
+							Value: &oas.Schema{
+								Type:       &oas.Types{"object"},
 								Properties: props,
 								Required:   required,
 							},
@@ -477,12 +477,12 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 				// Default to body when location unset and the type is
 				// non-primitive; query for primitives.
 				if a.Type.IsNamed() || a.OpenAPILocation == "body" {
-					out.RequestBody = &openapi3.RequestBodyRef{
-						Value: &openapi3.RequestBody{
+					out.RequestBody = &oas.RequestBodyRef{
+						Value: &oas.RequestBody{
 							Required:    a.Required,
 							Description: a.Description,
-							Content: openapi3.Content{
-								"application/json": &openapi3.MediaType{
+							Content: oas.Content{
+								"application/json": &oas.MediaType{
 									Schema: renderOpenAPIArgFieldSchema(a),
 								},
 							},
@@ -490,8 +490,8 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 					}
 					continue
 				}
-				out.Parameters = append(out.Parameters, &openapi3.ParameterRef{
-					Value: &openapi3.Parameter{
+				out.Parameters = append(out.Parameters, &oas.ParameterRef{
+					Value: &oas.Parameter{
 						Name:        a.Name,
 						In:          "query",
 						Required:    a.Required,
@@ -500,8 +500,8 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 					},
 				})
 			default:
-				out.Parameters = append(out.Parameters, &openapi3.ParameterRef{
-					Value: &openapi3.Parameter{
+				out.Parameters = append(out.Parameters, &oas.ParameterRef{
+					Value: &oas.Parameter{
 						Name:        a.Name,
 						In:          a.OpenAPILocation,
 						Required:    a.Required,
@@ -514,11 +514,11 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 	}
 	if op.Output != nil {
 		desc := "ok"
-		out.Responses.Set("200", &openapi3.ResponseRef{
-			Value: &openapi3.Response{
+		out.Responses.Set("200", &oas.ResponseRef{
+			Value: &oas.Response{
 				Description: &desc,
-				Content: openapi3.Content{
-					"application/json": &openapi3.MediaType{
+				Content: oas.Content{
+					"application/json": &oas.MediaType{
 						Schema: renderOpenAPIOutputSchema(op),
 					},
 				},
@@ -526,8 +526,8 @@ func renderOpenAPIOp(svc *Service, op *Operation, method string) *openapi3.Opera
 		})
 	} else {
 		desc := "ok"
-		out.Responses.Set("200", &openapi3.ResponseRef{
-			Value: &openapi3.Response{Description: &desc},
+		out.Responses.Set("200", &oas.ResponseRef{
+			Value: &oas.Response{Description: &desc},
 		})
 	}
 	_ = sort.StringSlice(nil) // keep import usage stable; sort referenced via stableTypeOrder elsewhere

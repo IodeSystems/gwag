@@ -17,12 +17,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/IodeSystems/graphql-go/v3"
 	"github.com/IodeSystems/graphql-go/v3/language/ast"
 
 	"github.com/iodesystems/gwag/v2/gw/internal/paramfmt"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
+	"github.com/iodesystems/gwag/v2/gw/ir/oaskin"
 )
 
 // AddOpenAPIBytes registers an in-memory OpenAPI 3.x spec. Same shape
@@ -59,6 +60,13 @@ func (g *Gateway) AddOpenAPI(specSource string, opts ...ServiceOption) error {
 	return g.addOpenAPIFromBytes(specBytes, specSource, opts...)
 }
 
+// loadOpenAPISpec reads a JSON or YAML OpenAPI spec with kin-openapi
+// (external references refused; validated when validate is set) and
+// returns it as the oas document gw/ir ingests.
+func loadOpenAPISpec(specBytes []byte, validate bool) (*oas.T, error) {
+	return oaskin.Load(specBytes, oaskin.Options{Validate: validate})
+}
+
 func (g *Gateway) addOpenAPIFromBytes(specBytes []byte, label string, opts ...ServiceOption) error {
 	sc := &serviceConfig{}
 	for _, o := range opts {
@@ -71,14 +79,9 @@ func (g *Gateway) addOpenAPIFromBytes(specBytes []byte, label string, opts ...Se
 	if err != nil {
 		return err
 	}
-	loader := openapi3.NewLoader()
-	loader.IsExternalRefsAllowed = false
-	doc, err := loader.LoadFromData(specBytes)
+	doc, err := loadOpenAPISpec(specBytes, true)
 	if err != nil {
-		return fmt.Errorf("gateway: AddOpenAPI(%s): parse: %w", label, err)
-	}
-	if err := doc.Validate(loader.Context); err != nil {
-		return fmt.Errorf("gateway: AddOpenAPI(%s): validate: %w", label, err)
+		return fmt.Errorf("gateway: AddOpenAPI(%s): %w", label, err)
 	}
 	warnUnsupportedOpenAPIOps(g, label, doc)
 	ns := sc.namespace
@@ -207,7 +210,7 @@ type openAPISource struct {
 	namespace      string
 	version        string // canonical "vN"
 	versionN       int    // numeric version for ordering (latest = max)
-	doc            *openapi3.T
+	doc            *oas.T
 	hash           [32]byte
 	forwardHeaders []string // nil → use defaultForwardedHeaders; empty → forward nothing
 
@@ -417,7 +420,7 @@ func (s *openAPISource) replicaCount() int {
 // IngestOpenAPI does not surface (HEAD / OPTIONS / TRACE / CONNECT).
 // Same sink as warnUnsupportedStreaming: the embedded NATS logger if
 // cluster is configured, fmt.Println otherwise.
-func warnUnsupportedOpenAPIOps(g *Gateway, label string, doc *openapi3.T) {
+func warnUnsupportedOpenAPIOps(g *Gateway, label string, doc *oas.T) {
 	for _, op := range ir.UnsupportedOpenAPIOperations(doc) {
 		msg := fmt.Sprintf("gateway: filtering unsupported OpenAPI operation %s: %s", label, op)
 		if g.cfg.cluster != nil {
@@ -450,16 +453,11 @@ func (g *Gateway) addOpenAPISourceLocked(ns, ver, baseURL string, specBytes []by
 	key := poolKey{namespace: ns, version: ver}
 	// The spec is parsed only when the slot is created or swapped; a
 	// join to an identical slot reuses its doc.
-	var doc *openapi3.T
+	var doc *oas.T
 	existed, err := g.registerSlotLocked(slotKindOpenAPI, key, hash, maxConcurrency, maxConcurrencyPerInstance, nil, func(c *slot) error {
-		loader := openapi3.NewLoader()
-		loader.IsExternalRefsAllowed = false
-		d, err := loader.LoadFromData(specBytes)
+		d, err := loadOpenAPISpec(specBytes, true)
 		if err != nil {
-			return fmt.Errorf("parse %s/%s: %w", ns, ver, err)
-		}
-		if err := d.Validate(loader.Context); err != nil {
-			return fmt.Errorf("validate %s/%s: %w", ns, ver, err)
+			return fmt.Errorf("%s/%s: %w", ns, ver, err)
 		}
 		doc = d
 		c.openapi = &openAPISource{doc: d}
@@ -590,11 +588,9 @@ func prepOpenAPIBinding(b interface {
 	GetOpenapiSpec() []byte
 }) (string, [32]byte, error) {
 	specBytes := b.GetOpenapiSpec()
-	loader := openapi3.NewLoader()
-	loader.IsExternalRefsAllowed = false
-	doc, err := loader.LoadFromData(specBytes)
+	doc, err := loadOpenAPISpec(specBytes, false)
 	if err != nil {
-		return "", [32]byte{}, fmt.Errorf("parse openapi spec: %w", err)
+		return "", [32]byte{}, fmt.Errorf("openapi spec: %w", err)
 	}
 	ns := b.GetNamespace()
 	if ns == "" {
@@ -717,7 +713,7 @@ func openAPISharedScalars() (*graphql.Scalar, *graphql.Scalar) {
 func dispatchOpenAPIRaw(
 	ctx context.Context,
 	method, baseURL, pathTemplate string,
-	op *openapi3.Operation,
+	op *oas.Operation,
 	gqlArgs map[string]any,
 	forwardHeaders []string,
 	headerInjectors []headerInjector,
@@ -769,7 +765,7 @@ func dispatchOpenAPIRaw(
 func buildOpenAPIRequest(
 	ctx context.Context,
 	method, baseURL, pathTemplate string,
-	op *openapi3.Operation,
+	op *oas.Operation,
 	gqlArgs map[string]any,
 	forwardHeaders []string,
 	headerInjectors []headerInjector,
@@ -873,7 +869,7 @@ func buildOpenAPIRequest(
 // concurrent requests (a literal argument in a cached document). A
 // string that is not an integer is left alone for the upstream to
 // refuse.
-func integersAsNumbers(v any, s *openapi3.Schema) any {
+func integersAsNumbers(v any, s *oas.Schema) any {
 	if s == nil {
 		return v
 	}
@@ -914,7 +910,7 @@ func integersAsNumbers(v any, s *openapi3.Schema) any {
 // isMultipartOp reports whether the OpenAPI op declares its request
 // body as multipart/form-data, the wire-level signal that file
 // uploads flow on this method.
-func isMultipartOp(op *openapi3.Operation) bool {
+func isMultipartOp(op *oas.Operation) bool {
 	if op == nil || op.RequestBody == nil || op.RequestBody.Value == nil {
 		return false
 	}
@@ -956,7 +952,7 @@ func hasUploadArg(args map[string]any) bool {
 // Path / query / header params do not appear in the body (the URL
 // already carries them); the loop filters by OpenAPI parameter
 // location before emission.
-func buildMultipartBody(ctx context.Context, op *openapi3.Operation, gqlArgs map[string]any, store UploadStore) (io.Reader, string, []*Upload, error) {
+func buildMultipartBody(ctx context.Context, op *oas.Operation, gqlArgs map[string]any, store UploadStore) (io.Reader, string, []*Upload, error) {
 	urlParams := map[string]bool{}
 	for _, paramRef := range op.Parameters {
 		if paramRef == nil || paramRef.Value == nil {

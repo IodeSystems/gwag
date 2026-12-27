@@ -12,13 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"google.golang.org/grpc"
 
 	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 const benchThingSpec = `{
@@ -83,7 +83,7 @@ func BenchmarkGatOutbound_OpenAPI(b *testing.B) {
 		_, _ = w.Write([]byte(`{"id":"x","name":"thing"}`))
 	}))
 	defer backend.Close()
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(benchThingSpec))
+	doc, err := oas.Parse([]byte(benchThingSpec))
 	if err != nil {
 		b.Fatal(err)
 	}

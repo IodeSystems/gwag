@@ -3,7 +3,7 @@ package ir
 import (
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 // Cross-kind export of an op-level list: a list arg and a list output
@@ -29,7 +29,7 @@ func TestOpenAPIExport_OpLevelLists(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RenderOpenAPI: %v", err)
 	}
-	var op *openapi3.Operation
+	var op *oas.Operation
 	for _, item := range doc.Paths.Map() {
 		for _, o := range item.Operations() {
 			if o.OperationID == "users" {
@@ -40,7 +40,7 @@ func TestOpenAPIExport_OpLevelLists(t *testing.T) {
 	if op == nil {
 		t.Fatal("users op missing")
 	}
-	isArray := func(s *openapi3.SchemaRef) bool {
+	isArray := func(s *oas.SchemaRef) bool {
 		return s != nil && s.Value != nil && s.Value.Type != nil && s.Value.Type.Is("array")
 	}
 	resp := op.Responses.Status(200)
@@ -49,7 +49,7 @@ func TestOpenAPIExport_OpLevelLists(t *testing.T) {
 	} else if items := resp.Value.Content["application/json"].Schema.Value.Items; items == nil || items.Ref != "#/components/schemas/User" {
 		t.Errorf("response items = %+v, want $ref User", items)
 	}
-	var ids *openapi3.Parameter
+	var ids *oas.Parameter
 	for _, p := range op.Parameters {
 		if p.Value.Name == "ids" {
 			ids = p.Value

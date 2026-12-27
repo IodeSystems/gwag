@@ -7,10 +7,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 const gatByteSpec = `{
@@ -42,7 +41,7 @@ func TestGatValidation(t *testing.T) {
 				_, _ = w.Write([]byte(`{"id":"x"}`))
 			}))
 			defer backend.Close()
-			doc, err := openapi3.NewLoader().LoadFromData([]byte(gatByteSpec))
+			doc, err := oas.Parse([]byte(gatByteSpec))
 			if err != nil {
 				t.Fatal(err)
 			}

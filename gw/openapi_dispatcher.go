@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/IodeSystems/graphql-go/v3/language/ast"
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
@@ -23,7 +23,7 @@ import (
 // short-lived only across schema rebuilds.
 type openAPIDispatcher struct {
 	src             *openAPISource
-	op              *openapi3.Operation
+	op              *oas.Operation
 	method          string
 	pathTemplate    string
 	forwardHeaders  []string
@@ -49,7 +49,7 @@ type openAPIDispatcher struct {
 	enums map[string]map[string]string
 }
 
-func newOpenAPIDispatcher(src *openAPISource, op *openapi3.Operation, method, pathTemplate string, headers []headerInjector, metrics Metrics, bp BackpressureOptions, validation string) *openAPIDispatcher {
+func newOpenAPIDispatcher(src *openAPISource, op *oas.Operation, method, pathTemplate string, headers []headerInjector, metrics Metrics, bp BackpressureOptions, validation string) *openAPIDispatcher {
 	label := method + " " + pathTemplate
 	return &openAPIDispatcher{
 		src:             src,

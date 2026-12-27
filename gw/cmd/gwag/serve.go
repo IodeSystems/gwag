@@ -27,12 +27,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
 	gateway "github.com/iodesystems/gwag/v2/gw"
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
+	"github.com/iodesystems/gwag/v2/gw/ir/oaskin"
 )
 
 func serveCmd(args []string) int {
@@ -272,11 +272,9 @@ func loadOpenAPIRegistration(path, target string) ([]gat.ServiceRegistration, er
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	loader := openapi3.NewLoader()
-	loader.IsExternalRefsAllowed = true
-	doc, err := loader.LoadFromData(specBytes)
+	doc, err := oaskin.Load(specBytes, oaskin.Options{ExternalRefs: true})
 	if err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	svc := ir.IngestOpenAPI(doc)
 	if svc.Namespace == "" {
@@ -296,7 +294,7 @@ func loadOpenAPIRegistration(path, target string) ([]gat.ServiceRegistration, er
 // from the spec's Info.Title via the shared ir.SanitizeNamespace rule
 // (case preserved), falling back to the spec filename stem and then a
 // literal "openapi".
-func openAPINamespaceFromDoc(doc *openapi3.T, path string) string {
+func openAPINamespaceFromDoc(doc *oas.T, path string) string {
 	if doc != nil && doc.Info != nil {
 		if ns := ir.SanitizeNamespace(doc.Info.Title); ns != "" {
 			return ns

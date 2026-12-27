@@ -19,6 +19,7 @@ import (
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
 type gadget struct {
@@ -67,15 +68,21 @@ func newVersionGat(t *testing.T) (*gat.Gateway, *httptest.Server) {
 	return g, srv
 }
 
-func validateSpec(t *testing.T, raw []byte) *openapi3.T {
+// validateSpec checks raw with kin-openapi's validator (tests may link
+// it; gat does not) and returns it parsed as gat reads it.
+func validateSpec(t *testing.T, raw []byte) *oas.T {
 	t.Helper()
 	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData(raw)
+	kdoc, err := loader.LoadFromData(raw)
 	if err != nil {
 		t.Fatalf("load: %v\n%s", err, raw)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
-		t.Fatalf("validate %s: %v\n%s", doc.OpenAPI, err, raw)
+	if err := kdoc.Validate(loader.Context); err != nil {
+		t.Fatalf("validate %s: %v\n%s", kdoc.OpenAPI, err, raw)
+	}
+	doc, err := oas.Parse(raw)
+	if err != nil {
+		t.Fatalf("parse: %v\n%s", err, raw)
 	}
 	return doc
 }
@@ -106,7 +113,7 @@ func TestSchemaOpenAPI_HumaTo30(t *testing.T) {
 	// The IR gwag would ingest from the 3.1 spec. (gat's own IR knows
 	// widgetEvents is a stream from RegisterSSE; the spec says so only
 	// in the 3.2 itemSchema form, which huma does not write.)
-	origin, _ := g.Services()[0].Origin.(*openapi3.T)
+	origin, _ := g.Services()[0].Origin.(*oas.T)
 	if origin == nil {
 		t.Fatal("no origin spec")
 	}
@@ -164,7 +171,7 @@ func opsAndFields(svc *ir.Service) string {
 // A 3.2 source (BYO IR) is served as declared by default, as 3.0 or
 // 3.1 on request.
 func TestSchemaOpenAPI_32Source(t *testing.T) {
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(gatQuerySpec))
+	doc, err := oas.Parse([]byte(gatQuerySpec))
 	if err != nil {
 		t.Fatal(err)
 	}

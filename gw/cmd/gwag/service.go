@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/connectivity"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/iodesystems/gwag/v2/gw/ir/oaskin"
 	"github.com/iodesystems/gwag/v2/gw/profile"
 	cpv1 "github.com/iodesystems/gwag/v2/gw/proto/controlplane/v1"
 )
@@ -244,7 +244,7 @@ func inspectSpec(file string) (kind, ns string, err error) {
 	if strings.EqualFold(filepath.Ext(file), ".proto") {
 		return profile.KindProto, strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)), nil
 	}
-	doc, err := openapi3.NewLoader().LoadFromData(b)
+	doc, err := oaskin.Load(b, oaskin.Options{})
 	if err != nil || doc.OpenAPI == "" {
 		return "", "", fmt.Errorf("not a .proto file or an OpenAPI document")
 	}

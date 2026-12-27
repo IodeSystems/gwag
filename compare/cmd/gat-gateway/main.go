@@ -23,11 +23,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/getkin/kin-openapi/openapi3"
-
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oaskin"
 )
 
 func main() {
@@ -100,9 +99,9 @@ func openAPIRegistration(specURL, target, namespace string) (gat.ServiceRegistra
 		return gat.ServiceRegistration{}, fmt.Errorf("read spec: %w", err)
 	}
 
-	doc, err := openapi3.NewLoader().LoadFromData(body)
+	doc, err := oaskin.Load(body, oaskin.Options{})
 	if err != nil {
-		return gat.ServiceRegistration{}, fmt.Errorf("parse spec: %w", err)
+		return gat.ServiceRegistration{}, fmt.Errorf("spec: %w", err)
 	}
 	svc := ir.IngestOpenAPI(doc)
 	svc.Namespace = namespace

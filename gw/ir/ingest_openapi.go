@@ -6,15 +6,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 )
 
-// IngestOpenAPI converts a kin-openapi document into a single
-// ir.Service. OpenAPI doesn't carry a (namespace, version)
-// coordinate natively — Info.Version is doc-level not service-
-// level, and there's no "namespace" field — so the caller fills
-// Service.Namespace/Version after the call (typically from the
-// gateway's openAPISource key).
+// IngestOpenAPI converts an OpenAPI document (gw/ir/oas; load a spec
+// file with gw/ir/oaskin) into a single ir.Service. OpenAPI doesn't
+// carry a (namespace, version) coordinate natively — Info.Version is
+// doc-level not service-level, and there's no "namespace" field — so
+// the caller fills Service.Namespace/Version after the call
+// (typically from the gateway's openAPISource key).
 //
 // Operations land in declaration order per path (sorted) and per
 // HTTP method (GET→POST→PUT→PATCH→DELETE→QUERY, then OpenAPI 3.2
@@ -30,7 +30,7 @@ import (
 // Builtin scalars when possible.
 //
 // Stability: stable
-func IngestOpenAPI(doc *openapi3.T) *Service {
+func IngestOpenAPI(doc *oas.T) *Service {
 	desc := ""
 	if doc.Info != nil {
 		desc = doc.Info.Description
@@ -64,7 +64,7 @@ func IngestOpenAPI(doc *openapi3.T) *Service {
 	return svc
 }
 
-func ingestOpenAPISchemas(svc *Service, schemas openapi3.Schemas) {
+func ingestOpenAPISchemas(svc *Service, schemas oas.Schemas) {
 	keys := make([]string, 0, len(schemas))
 	for k := range schemas {
 		keys = append(keys, k)
@@ -80,7 +80,7 @@ func ingestOpenAPISchemas(svc *Service, schemas openapi3.Schemas) {
 	}
 }
 
-func openapiSchemaToType(svc *Service, name string, ref *openapi3.SchemaRef) *Type {
+func openapiSchemaToType(svc *Service, name string, ref *oas.SchemaRef) *Type {
 	s := ref.Value
 	t := &Type{
 		Name:        name,
@@ -98,7 +98,7 @@ func openapiSchemaToType(svc *Service, name string, ref *openapi3.SchemaRef) *Ty
 	// their leaf name; inline object variants are synthesised as
 	// "<name>VariantN" object Types. Non-object variants (scalars) can't
 	// be GraphQL union members and are skipped. Discriminator metadata
-	// stays accessible via Origin (the *openapi3.SchemaRef) when the
+	// stays accessible via Origin (the *oas.SchemaRef) when the
 	// renderer needs it.
 	if len(s.OneOf) > 0 || len(s.AnyOf) > 0 {
 		t.TypeKind = TypeUnion
@@ -156,7 +156,7 @@ func openapiSchemaToType(svc *Service, name string, ref *openapi3.SchemaRef) *Ty
 // callers compute it from the surrounding context (operationId+
 // "Body", parent type name + property name, etc.) so synthesized
 // names are stable across runs and human-debuggable.
-func openapiPropToField(svc *Service, pathHint, name string, ref *openapi3.SchemaRef, required bool) *Field {
+func openapiPropToField(svc *Service, pathHint, name string, ref *oas.SchemaRef, required bool) *Field {
 	f := &Field{
 		Name:     name,
 		JSONName: name,
@@ -282,7 +282,7 @@ func openapiPropToField(svc *Service, pathHint, name string, ref *openapi3.Schem
 // inline schema under the supplied name and returns that name.
 // Pre-registers the placeholder before recursing so cyclic property
 // shapes (rare in OpenAPI but possible) terminate.
-func synthesizeInlineObject(svc *Service, name string, s *openapi3.Schema) string {
+func synthesizeInlineObject(svc *Service, name string, s *oas.Schema) string {
 	if name == "" {
 		name = "AnonymousObject"
 	}
@@ -314,7 +314,7 @@ func synthesizeInlineObject(svc *Service, name string, s *openapi3.Schema) strin
 
 // synthesizeInlineEnum registers a TypeEnum for an anonymous inline
 // string-with-enum schema and returns the chosen name.
-func synthesizeInlineEnum(svc *Service, name string, s *openapi3.Schema) string {
+func synthesizeInlineEnum(svc *Service, name string, s *oas.Schema) string {
 	if name == "" {
 		name = "AnonymousEnum"
 	}
@@ -398,7 +398,7 @@ func isGraphQLName(s string) bool {
 // variant is a non-object schema (scalar / array / nested union) — a
 // GraphQL union can only hold objects, so the caller may fall back to a
 // JSON-shaped projection. oneOf is preferred; anyOf is the fallback.
-func openapiUnionVariants(svc *Service, hint string, oneOf, anyOf []*openapi3.SchemaRef) (names []string, allRepresentable bool) {
+func openapiUnionVariants(svc *Service, hint string, oneOf, anyOf []*oas.SchemaRef) (names []string, allRepresentable bool) {
 	variants := oneOf
 	if len(variants) == 0 {
 		variants = anyOf
@@ -422,7 +422,7 @@ func openapiUnionVariants(svc *Service, hint string, oneOf, anyOf []*openapi3.Sc
 
 // isOpenAPIObjectSchema reports whether s describes an object shape (so
 // it can be a GraphQL union member).
-func isOpenAPIObjectSchema(s *openapi3.Schema) bool {
+func isOpenAPIObjectSchema(s *oas.Schema) bool {
 	return len(s.Properties) > 0 || primaryOpenAPIType(s) == "object"
 }
 
@@ -433,7 +433,7 @@ func isOpenAPIObjectSchema(s *openapi3.Schema) bool {
 // TypeRef.Named. hint names any inline object variants. Returns "" when
 // the schema isn't an inline union, has no variants, or has a
 // non-object variant the IR can't model as a union member.
-func synthesizeInlineUnion(svc *Service, hint string, s *openapi3.Schema) string {
+func synthesizeInlineUnion(svc *Service, hint string, s *oas.Schema) string {
 	if s == nil || svc == nil {
 		return ""
 	}
@@ -475,7 +475,7 @@ func synthesizeInlineUnion(svc *Service, hint string, s *openapi3.Schema) string
 // `allOf` with a single entry and no shape of its own, or `oneOf` /
 // `anyOf` with exactly one branch besides `{type: null}` branches
 // (or a single branch with `nullable`). null reports whether a null branch was dropped.
-func openapiNullableWrapper(s *openapi3.Schema) (inner *openapi3.SchemaRef, null bool) {
+func openapiNullableWrapper(s *oas.Schema) (inner *oas.SchemaRef, null bool) {
 	if len(s.Properties) > 0 || (s.Type != nil && len(*s.Type) > 0 && !(len(*s.Type) == 1 && (*s.Type)[0] == "null")) {
 		return nil, false
 	}
@@ -509,7 +509,7 @@ func openapiNullableWrapper(s *openapi3.Schema) (inner *openapi3.SchemaRef, null
 // Mirrors gw/openapi.go's primaryType but local to the ir package.
 // openapiTypeHasNull reports whether an OpenAPI 3.1 type list includes
 // "null" (the 3.1 spelling of nullability).
-func openapiTypeHasNull(s *openapi3.Schema) bool {
+func openapiTypeHasNull(s *oas.Schema) bool {
 	if s == nil || s.Type == nil {
 		return false
 	}
@@ -521,7 +521,7 @@ func openapiTypeHasNull(s *openapi3.Schema) bool {
 	return false
 }
 
-func primaryOpenAPIType(s *openapi3.Schema) string {
+func primaryOpenAPIType(s *oas.Schema) string {
 	if s == nil || s.Type == nil {
 		return ""
 	}
@@ -537,17 +537,17 @@ func primaryOpenAPIType(s *openapi3.Schema) string {
 	return ""
 }
 
-func ingestOpenAPIPath(svc *Service, path string, item *openapi3.PathItem) {
+func ingestOpenAPIPath(svc *Service, path string, item *oas.PathItem) {
 	verbs := []struct {
 		method string
-		op     *openapi3.Operation
+		op     *oas.Operation
 	}{
 		{"GET", item.Get},
 		{"POST", item.Post},
 		{"PUT", item.Put},
 		{"PATCH", item.Patch},
 		{"DELETE", item.Delete},
-		{openapi3.MethodQuery, item.Query},
+		{oas.MethodQuery, item.Query},
 	}
 	for _, v := range verbs {
 		if v.op == nil {
@@ -562,7 +562,7 @@ func ingestOpenAPIPath(svc *Service, path string, item *openapi3.PathItem) {
 	}
 	// The same, spelled as the x-additional-operations extension (a
 	// 3.0 document).
-	doc, _ := svc.Origin.(*openapi3.T)
+	doc, _ := svc.Origin.(*oas.T)
 	ext := ExtAdditionalOperations(doc, item)
 	for _, method := range sortedOpMethods(ext) {
 		svc.Operations = append(svc.Operations, ingestOpenAPIOp(svc, method, path, ext[method]))
@@ -575,7 +575,7 @@ func ingestOpenAPIPath(svc *Service, path string, item *openapi3.PathItem) {
 // $refs into the document's components are resolved, as the loader
 // does for native fields. A method the Path Item has natively, or one
 // a 3.0 Path Item has a field for, is left out.
-func ExtAdditionalOperations(doc *openapi3.T, item *openapi3.PathItem) map[string]*openapi3.Operation {
+func ExtAdditionalOperations(doc *oas.T, item *oas.PathItem) map[string]*oas.Operation {
 	v, ok := item.Extensions[xAdditionalOperations]
 	if !ok {
 		return nil
@@ -584,7 +584,7 @@ func ExtAdditionalOperations(doc *openapi3.T, item *openapi3.PathItem) map[strin
 	if err != nil {
 		return nil
 	}
-	ops := map[string]*openapi3.Operation{}
+	ops := map[string]*oas.Operation{}
 	if err := json.Unmarshal(raw, &ops); err != nil {
 		return nil
 	}
@@ -592,7 +592,7 @@ func ExtAdditionalOperations(doc *openapi3.T, item *openapi3.PathItem) map[strin
 		switch {
 		case op == nil, item.GetOperation(m) != nil, item.AdditionalOperations[m] != nil:
 			delete(ops, m)
-		case m != openapi3.MethodQuery && fixedPathItemMethod(m):
+		case m != oas.MethodQuery && fixedPathItemMethod(m):
 			delete(ops, m)
 		default:
 			resolveOperationRefs(doc, op)
@@ -602,7 +602,7 @@ func ExtAdditionalOperations(doc *openapi3.T, item *openapi3.PathItem) map[strin
 }
 
 func fixedPathItemMethod(m string) bool {
-	for _, f := range openapi3.PathItemMethods() {
+	for _, f := range oas.PathItemMethods() {
 		if f == m {
 			return true
 		}
@@ -610,7 +610,7 @@ func fixedPathItemMethod(m string) bool {
 	return false
 }
 
-func sortedOpMethods(ops map[string]*openapi3.Operation) []string {
+func sortedOpMethods(ops map[string]*oas.Operation) []string {
 	out := make([]string, 0, len(ops))
 	for m := range ops {
 		out = append(out, m)
@@ -622,12 +622,12 @@ func sortedOpMethods(ops map[string]*openapi3.Operation) []string {
 // resolveOperationRefs points the $refs of a decoded operation (its
 // parameters, request body, responses and their schemas) at doc's
 // components.
-func resolveOperationRefs(doc *openapi3.T, op *openapi3.Operation) {
+func resolveOperationRefs(doc *oas.T, op *oas.Operation) {
 	if doc == nil || doc.Components == nil {
 		return
 	}
 	c := doc.Components
-	content := func(ct openapi3.Content) {
+	content := func(ct oas.Content) {
 		for _, mt := range ct {
 			if mt != nil {
 				resolveSchemaRefs(doc, mt.Schema)
@@ -676,7 +676,7 @@ func resolveOperationRefs(doc *openapi3.T, op *openapi3.Operation) {
 // resolveSchemaRefs sets the Value of every component $ref in a
 // decoded schema tree. Component schemas are already resolved and are
 // not walked.
-func resolveSchemaRefs(doc *openapi3.T, ref *openapi3.SchemaRef) {
+func resolveSchemaRefs(doc *oas.T, ref *oas.SchemaRef) {
 	if ref == nil {
 		return
 	}
@@ -692,17 +692,17 @@ func resolveSchemaRefs(doc *openapi3.T, ref *openapi3.SchemaRef) {
 	if s == nil {
 		return
 	}
-	for _, list := range []openapi3.SchemaRefs{s.OneOf, s.AnyOf, s.AllOf, s.PrefixItems} {
+	for _, list := range []oas.SchemaRefs{s.OneOf, s.AnyOf, s.AllOf, s.PrefixItems} {
 		for _, sub := range list {
 			resolveSchemaRefs(doc, sub)
 		}
 	}
-	for _, m := range []openapi3.Schemas{s.Properties, s.PatternProperties, s.DependentSchemas} {
+	for _, m := range []oas.Schemas{s.Properties, s.PatternProperties, s.DependentSchemas} {
 		for _, sub := range m {
 			resolveSchemaRefs(doc, sub)
 		}
 	}
-	for _, sub := range []*openapi3.SchemaRef{s.Not, s.Items, s.Contains, s.PropertyNames,
+	for _, sub := range []*oas.SchemaRef{s.Not, s.Items, s.Contains, s.PropertyNames,
 		s.AdditionalProperties.Schema, s.If, s.Then, s.Else, s.ContentSchema} {
 		resolveSchemaRefs(doc, sub)
 	}
@@ -723,16 +723,16 @@ func refLeaf(ref, prefix string) string {
 // itemSchema) set as its ItemSchema, so OpenAPIStreamOf sees the
 // stream. op itself is not modified: the result is a copy when there
 // is anything to set.
-func withExtItemSchema(doc *openapi3.T, op *openapi3.Operation) *openapi3.Operation {
+func withExtItemSchema(doc *oas.T, op *oas.Operation) *oas.Operation {
 	if op == nil || op.Responses == nil {
 		return op
 	}
-	var out *openapi3.Operation
+	var out *oas.Operation
 	for code, rr := range op.Responses.Map() {
 		if rr == nil || rr.Value == nil {
 			continue
 		}
-		var content openapi3.Content
+		var content oas.Content
 		for name, mt := range rr.Value.Content {
 			if mt == nil || mt.ItemSchema != nil {
 				continue
@@ -745,13 +745,13 @@ func withExtItemSchema(doc *openapi3.T, op *openapi3.Operation) *openapi3.Operat
 			if err != nil {
 				continue
 			}
-			item := &openapi3.SchemaRef{}
+			item := &oas.SchemaRef{}
 			if err := json.Unmarshal(raw, item); err != nil {
 				continue
 			}
 			resolveSchemaRefs(doc, item)
 			if content == nil {
-				content = make(openapi3.Content, len(rr.Value.Content))
+				content = make(oas.Content, len(rr.Value.Content))
 				for k, v := range rr.Value.Content {
 					content[k] = v
 				}
@@ -765,7 +765,7 @@ func withExtItemSchema(doc *openapi3.T, op *openapi3.Operation) *openapi3.Operat
 		}
 		if out == nil {
 			cp := *op
-			cp.Responses = openapi3.NewResponses()
+			cp.Responses = oas.NewResponses()
 			cp.Responses.Extensions = op.Responses.Extensions
 			for k, v := range op.Responses.Map() {
 				cp.Responses.Set(k, v)
@@ -774,7 +774,7 @@ func withExtItemSchema(doc *openapi3.T, op *openapi3.Operation) *openapi3.Operat
 		}
 		resp := *rr.Value
 		resp.Content = content
-		out.Responses.Set(code, &openapi3.ResponseRef{Value: &resp})
+		out.Responses.Set(code, &oas.ResponseRef{Value: &resp})
 	}
 	if out == nil {
 		return op
@@ -791,12 +791,12 @@ const xAdditionalOperations = "x-additional-operations"
 // sorted. A key that collides with a fixed Path Item field is left
 // out (Validate rejects those, but ir callers may skip Validate),
 // matching kin-openapi's PathItem.Operations().
-func additionalOpenAPIMethods(item *openapi3.PathItem) []string {
+func additionalOpenAPIMethods(item *oas.PathItem) []string {
 	if len(item.AdditionalOperations) == 0 {
 		return nil
 	}
 	fixed := map[string]bool{}
-	for _, m := range openapi3.PathItemMethods() {
+	for _, m := range oas.PathItemMethods() {
 		fixed[m] = true
 	}
 	out := make([]string, 0, len(item.AdditionalOperations))
@@ -816,7 +816,7 @@ func additionalOpenAPIMethods(item *openapi3.PathItem) []string {
 // CONNECT: they have no response body or are transport-level, so
 // there is no GraphQL field to give them. Callers log these at
 // registration so a dropped operation is visible.
-func UnsupportedOpenAPIOperations(doc *openapi3.T) []string {
+func UnsupportedOpenAPIOperations(doc *oas.T) []string {
 	if doc == nil || doc.Paths == nil {
 		return nil
 	}
@@ -827,7 +827,7 @@ func UnsupportedOpenAPIOperations(doc *openapi3.T) []string {
 		}
 		for _, v := range []struct {
 			method string
-			op     *openapi3.Operation
+			op     *oas.Operation
 		}{
 			{"HEAD", item.Head},
 			{"OPTIONS", item.Options},
@@ -843,8 +843,8 @@ func UnsupportedOpenAPIOperations(doc *openapi3.T) []string {
 	return out
 }
 
-func ingestOpenAPIOp(svc *Service, method, path string, op *openapi3.Operation) *Operation {
-	doc, _ := svc.Origin.(*openapi3.T)
+func ingestOpenAPIOp(svc *Service, method, path string, op *oas.Operation) *Operation {
+	doc, _ := svc.Origin.(*oas.T)
 	op = withExtItemSchema(doc, op)
 	out := &Operation{
 		Name:        op.OperationID,
@@ -865,7 +865,7 @@ func ingestOpenAPIOp(svc *Service, method, path string, op *openapi3.Operation) 
 	// additionalOperations methods declare no semantics; treat them as
 	// Mutations, the safe assumption for an unknown verb.
 	switch strings.ToUpper(method) {
-	case "GET", "HEAD", openapi3.MethodQuery:
+	case "GET", "HEAD", oas.MethodQuery:
 		out.Kind = OpQuery
 	default:
 		out.Kind = OpMutation
@@ -967,7 +967,7 @@ func ingestOpenAPIOp(svc *Service, method, path string, op *openapi3.Operation) 
 // Property names land in declaration order alphabetically so the SDL
 // is reproducible across runs (the wire format is name-keyed, not
 // position-keyed, so the order is purely a presentation choice).
-func ingestOpenAPIFormDataBody(svc *Service, out *Operation, opHint string, s *openapi3.Schema, body *openapi3.RequestBody) {
+func ingestOpenAPIFormDataBody(svc *Service, out *Operation, opHint string, s *oas.Schema, body *oas.RequestBody) {
 	out.MultipartBody = true
 	if len(s.Properties) == 0 {
 		return
@@ -1006,7 +1006,7 @@ func ingestOpenAPIFormDataBody(svc *Service, out *Operation, opHint string, s *o
 
 // openapiByteProp reports whether a form-data property is format:byte
 // or an array of it: a file part, like format:binary.
-func openapiByteProp(ref *openapi3.SchemaRef) bool {
+func openapiByteProp(ref *oas.SchemaRef) bool {
 	s := ref.Value
 	if s != nil && s.Type != nil && s.Type.Includes("array") && s.Items != nil {
 		s = s.Items.Value
@@ -1014,7 +1014,7 @@ func openapiByteProp(ref *openapi3.SchemaRef) bool {
 	return s != nil && s.Format == "byte"
 }
 
-func openapiResponseField(svc *Service, opHint string, r *openapi3.Responses) *Field {
+func openapiResponseField(svc *Service, opHint string, r *oas.Responses) *Field {
 	for _, code := range []string{"200", "201"} {
 		resp := r.Status(parseStatusCode(code))
 		if resp != nil && resp.Value != nil {

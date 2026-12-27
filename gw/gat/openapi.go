@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 
 	"github.com/iodesystems/gwag/v2/gw/internal/paramfmt"
 	"github.com/iodesystems/gwag/v2/gw/ir"
@@ -46,7 +46,7 @@ type openAPIDispatcher struct {
 	baseURL   string
 	method    string
 	pathTmpl  string
-	operation *openapi3.Operation
+	operation *oas.Operation
 	gateway   *Gateway
 	validator *ir.OpenAPIValidator
 }
@@ -55,14 +55,14 @@ func newOpenAPIDispatcher(baseURL string, svc *ir.Service, op *ir.Operation) *op
 	var (
 		pathTmpl  string
 		method    string
-		operation *openapi3.Operation
+		operation *oas.Operation
 	)
 	// IngestOpenAPI stamps the source operation, method and path on
 	// the IR op. Use them when present: this also covers ops without
 	// an operationId and OpenAPI 3.2 QUERY / additionalOperations.
-	if o, ok := op.Origin.(*openapi3.Operation); ok && o != nil && op.HTTPMethod != "" && op.HTTPPath != "" {
+	if o, ok := op.Origin.(*oas.Operation); ok && o != nil && op.HTTPMethod != "" && op.HTTPPath != "" {
 		pathTmpl, method, operation = op.HTTPPath, op.HTTPMethod, o
-	} else if doc, ok := svc.Origin.(*openapi3.T); ok && doc != nil && doc.Paths != nil {
+	} else if doc, ok := svc.Origin.(*oas.T); ok && doc != nil && doc.Paths != nil {
 		for p, pi := range doc.Paths.Map() {
 			for m, opVal := range pi.Operations() {
 				if opVal.OperationID == op.Name {

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
@@ -222,7 +222,7 @@ func (g *Gateway) rebuildIngressLocked() {
 // doc whose dispatcher is registered under MakeSchemaID(key, opName).
 // Shared by the native-OpenAPI ingress pass and the cross-kind
 // synthesis pass for stitched-graphql services.
-func (g *Gateway) addOpenAPIDocRoutes(t *ingressTable, doc *openapi3.T, key poolKey) {
+func (g *Gateway) addOpenAPIDocRoutes(t *ingressTable, doc *oas.T, key poolKey) {
 	if doc == nil || doc.Paths == nil {
 		return
 	}
@@ -273,10 +273,10 @@ func (g *Gateway) addOpenAPIDocRoutes(t *ingressTable, doc *openapi3.T, key pool
 // ops IngestOpenAPI ingested.
 type openAPIMethodOp struct {
 	method string
-	op     *openapi3.Operation
+	op     *oas.Operation
 }
 
-func openAPIOpsForPath(doc *openapi3.T, item *openapi3.PathItem) []openAPIMethodOp {
+func openAPIOpsForPath(doc *oas.T, item *oas.PathItem) []openAPIMethodOp {
 	// Operations() covers the fixed fields plus OpenAPI 3.2 QUERY and
 	// additionalOperations; a 3.0 document spells those two as the
 	// x-additional-operations extension. The methods IngestOpenAPI
@@ -335,7 +335,7 @@ func hasParamSeg(segs []routeSeg) bool {
 // are declared the ingress prefers the multipart shape (matching IR
 // ingestOpenAPIFormDataBody, so the wire format stays consistent
 // across schema + dispatch + ingress).
-func openAPIArgPlan(op *openapi3.Operation) (queryParams []string, hasBody, multipartBody bool, formdataUploads map[string]bool) {
+func openAPIArgPlan(op *oas.Operation) (queryParams []string, hasBody, multipartBody bool, formdataUploads map[string]bool) {
 	for _, paramRef := range op.Parameters {
 		if paramRef == nil || paramRef.Value == nil {
 			continue
@@ -370,7 +370,7 @@ func openAPIArgPlan(op *openapi3.Operation) (queryParams []string, hasBody, mult
 // uploaded file (type:string + format:binary or :byte), matching the
 // IR ingest's mapping to ScalarUpload. Array-of-binary returns true
 // too — the parser substitutes []any of *Upload at that path.
-func isOpenAPIBinaryProp(s *openapi3.Schema) bool {
+func isOpenAPIBinaryProp(s *oas.Schema) bool {
 	if s == nil {
 		return false
 	}

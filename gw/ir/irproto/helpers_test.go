@@ -1,13 +1,13 @@
 package irproto
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
-	"github.com/getkin/kin-openapi/openapi3"
 	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
+	"github.com/iodesystems/gwag/v2/gw/ir/oaskin"
 )
 
 // Fixtures and helpers shared with gw/ir's tests (copied: an internal
@@ -94,15 +94,11 @@ const openapiTestSpec = `{
 
 // loadOpenAPI parses the test spec into a kin-openapi document.
 // Helper kept tiny so the test files stay focused on assertions.
-func loadOpenAPI(t *testing.T) *openapi3.T {
+func loadOpenAPI(t *testing.T) *oas.T {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiTestSpec))
+	doc, err := oaskin.Load([]byte(openapiTestSpec), oaskin.Options{Validate: true})
 	if err != nil {
 		t.Fatalf("load: %v", err)
-	}
-	if err := doc.Validate(loader.Context); err != nil {
-		t.Fatalf("validate: %v", err)
 	}
 	return doc
 }
@@ -143,15 +139,11 @@ const openapiStreamSpec = `{
     "properties": {"n": {"type": "integer"}, "msg": {"type": "string"}}}}}
 }`
 
-func loadStreamSpec(t *testing.T) (*openapi3.T, *ir.Service) {
+func loadStreamSpec(t *testing.T) (*oas.T, *ir.Service) {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiStreamSpec))
+	doc, err := oaskin.Load([]byte(openapiStreamSpec), oaskin.Options{Validate: true})
 	if err != nil {
 		t.Fatalf("load: %v", err)
-	}
-	if err := doc.Validate(context.Background()); err != nil {
-		t.Fatalf("validate: %v", err)
 	}
 	svc := ir.IngestOpenAPI(doc)
 	svc.Namespace, svc.Version = "ticks", "v1"
@@ -187,7 +179,7 @@ const nestedListSpec = `{
 
 func nestedListService(t *testing.T) *ir.Service {
 	t.Helper()
-	doc, err := openapi3.NewLoader().LoadFromData([]byte(nestedListSpec))
+	doc, err := oaskin.Load([]byte(nestedListSpec), oaskin.Options{})
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -263,28 +255,20 @@ const openapi32Spec = `{
   }
 }`
 
-func loadOpenAPI32(t *testing.T) *openapi3.T {
+func loadOpenAPI32(t *testing.T) *oas.T {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapi32Spec))
+	doc, err := oaskin.Load([]byte(openapi32Spec), oaskin.Options{Validate: true})
 	if err != nil {
 		t.Fatalf("load: %v", err)
-	}
-	if err := doc.Validate(loader.Context); err != nil {
-		t.Fatalf("validate: %v", err)
 	}
 	return doc
 }
 
-func loadSpec(t *testing.T, raw []byte) *openapi3.T {
+func loadSpec(t *testing.T, raw []byte) *oas.T {
 	t.Helper()
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData(raw)
+	doc, err := oaskin.Load(raw, oaskin.Options{Validate: true})
 	if err != nil {
 		t.Fatalf("load: %v\n%s", err, raw)
-	}
-	if err := doc.Validate(loader.Context); err != nil {
-		t.Fatalf("validate %s: %v\n%s", doc.OpenAPI, err, raw)
 	}
 	return doc
 }

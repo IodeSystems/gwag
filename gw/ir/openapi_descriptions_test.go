@@ -3,8 +3,6 @@ package ir
 import (
 	"strings"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 const openapiSpecWithDocs = `{
@@ -54,12 +52,11 @@ const openapiSpecWithDocs = `{
 // types, and fields. MCP search corpus depends on this for OpenAPI-
 // source services.
 func TestOpenAPIIngest_DescriptionsLand(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiSpecWithDocs))
+	doc, err := parseSpec([]byte(openapiSpecWithDocs))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if err := doc.Validate(loader.Context); err != nil {
+	if err := kinValidate(doc); err != nil {
 		t.Fatalf("validate: %v", err)
 	}
 	svc := IngestOpenAPI(doc)

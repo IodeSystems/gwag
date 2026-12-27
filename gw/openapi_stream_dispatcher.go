@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/iodesystems/gwag/v2/gw/ir/oas"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
@@ -35,7 +35,7 @@ import (
 type openAPIStreamDispatcher struct {
 	g               *Gateway
 	src             *openAPISource
-	op              *openapi3.Operation
+	op              *oas.Operation
 	stream          *ir.OpenAPIStream
 	method          string
 	pathTemplate    string
@@ -45,7 +45,7 @@ type openAPIStreamDispatcher struct {
 	validator       *ir.OpenAPIValidator
 }
 
-func newOpenAPIStreamDispatcher(g *Gateway, src *openAPISource, op *openapi3.Operation, stream *ir.OpenAPIStream, method, pathTemplate string, headers []headerInjector, metrics Metrics) *openAPIStreamDispatcher {
+func newOpenAPIStreamDispatcher(g *Gateway, src *openAPISource, op *oas.Operation, stream *ir.OpenAPIStream, method, pathTemplate string, headers []headerInjector, metrics Metrics) *openAPIStreamDispatcher {
 	label := method + " " + pathTemplate
 	return &openAPIStreamDispatcher{
 		g:               g,

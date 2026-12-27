@@ -2,8 +2,6 @@ package ir
 
 import (
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 // A header/cookie parameter whose name isn't a valid GraphQL identifier (e.g. hyphenated transport
@@ -33,8 +31,7 @@ const openapiHeaderNameSpec = `{
 }`
 
 func TestOpenAPIIngest_SkipsNonIdentifierHeaderParams(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiHeaderNameSpec))
+	doc, err := parseSpec([]byte(openapiHeaderNameSpec))
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}

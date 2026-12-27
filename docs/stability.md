@@ -13,7 +13,9 @@ are explicitly carved out from the promise.
 |---|---|---|
 | Imported names in `github.com/iodesystems/gwag/v2/gw` (default reflection path) | Stable. No renames / removals; new options are additive. | `// Stability: stable` in godoc |
 | Imported names in `github.com/iodesystems/gwag/v2/gw/ir` | Stable IR contract. Struct fields may be added; existing field semantics fixed. | `// Stability: stable` in godoc |
-| `gw/gat` core: `Gateway`, `New`, `ServiceRegistration`, `Handler`, `Register`, `RegisterHuma`, `RegisterSSE`, `RegisterGRPC`, `HandleMux`; routes `{prefix}/graphql`, `{prefix}/schema/{graphql,proto,openapi}`, the gRPC procedure paths | Stable. | `// Stability: stable` in godoc |
+| Imported names in `gw/ir/irproto` (proto ingest / render), `gw/ir/oas` (OpenAPI model) and `gw/ir/oaskin` (kin-openapi spec loading) | Stable. Fields may be added. | `// Stability: stable` in godoc |
+| `gw/gat` core: `Gateway`, `New`, `ServiceRegistration`, `Handler`, `Register`, `RegisterHuma`, `RegisterSSE`, `HandleMux`; routes `{prefix}/graphql`, `{prefix}/schema/{graphql,proto,openapi}` | Stable. | `// Stability: stable` in godoc |
+| `gw/gat/grpcgat`: `Register`; the gRPC and Connect procedure paths | Stable. | `// Stability: stable` in godoc |
 | Other imported names in `github.com/iodesystems/gwag/v2/gw/gat` | **Experimental.** Tier-2 work (proto ingest, `gwag serve`) may still reshape it. | `// Stability: experimental` in godoc |
 | Control-plane proto wire (`controlplane.v1`) | Stable. Field numbers locked; new fields ride on unused tags. | `gw/proto/controlplane/v1/` |
 | Admin huma surface (`/admin/*`) | Stable URLs + handlers, additive response fields | `gw/admin_huma.go` |
@@ -96,8 +98,8 @@ positions; field removals don't happen. The `Kind`, `OpKind`,
 `TypeKind`, `ScalarKind` enums each carry a `*Unknown` zero variant
 so a new variant is also additive.
 
-**Ingest + render pipeline.** `IngestProto`, `IngestOpenAPI`,
-`IngestGraphQL`, `RenderProtoFiles`, `RenderOpenAPI`,
+**Ingest + render pipeline.** `irproto.IngestProto`, `IngestOpenAPI`,
+`IngestGraphQL`, `irproto.RenderProtoFiles`, `RenderOpenAPI`,
 `RenderGraphQLRuntime`, `RenderGraphQLRuntimeFields`, `PrintSchemaSDL`,
 `PopulateSchemaIDs`, `MakeSchemaID`, `ParseSelectors`, `Filter`,
 `HideInternal`, `Hides`. Same shape across 1.x; bug fixes that change
@@ -111,6 +113,23 @@ schema (flat output, no namespace/version projection), so it was dropped
 in a minor rather than carried to a 2.0. The served SDL is
 `PrintSchemaSDL(RenderGraphQLRuntime(...))`. If you imported it, that's
 the replacement; pin to v1.0.x if you need the old flat renderer.
+
+**v2.12.0 moved the proto and kin-openapi edges out of `gw/ir` and
+`gw/gat`**, another deliberate deviation, made so an embedder of the
+REST + GraphQL core links no grpc-go, protobuf, protocompile, connect,
+kin-openapi or YAML:
+
+- `ir.IngestProto`, `ir.RenderProtoFiles` → `gw/ir/irproto` (same
+  names and signatures).
+- `gat.RegisterGRPC` → `grpcgat.Register`; gat's gRPC / Connect
+  ingress types → `gw/gat/grpcgat`.
+- `ir.IngestOpenAPI` takes, and `ir.RenderOpenAPI` returns, an
+  `*oas.T` (`gw/ir/oas`, the standard-library OpenAPI model, with
+  kin-openapi's field names) instead of an `*openapi3.T`. Load a spec
+  with `oaskin.Load`, or convert a kin document with `oaskin.FromKin`.
+
+Routes, wire formats and served documents are unchanged. The moves are
+listed under Migration in the CHANGELOG.
 
 **Middleware primitives.** `Transform.Schema` (`[]SchemaRewrite`),
 `Transform.Runtime` (`Middleware`), `Handler` (`func(ctx, req)
@@ -167,7 +186,7 @@ instead.
 
 **`gw/gat` outside its core** — the embedded GraphQL translator. The
 paired huma pattern (`New`, `Register`, `RegisterHuma`, `RegisterSSE`,
-`RegisterGRPC`, `Handler`) and its routes are stable. Everything else
+`Handler`), `grpcgat.Register` and their routes are stable. Everything else
 in the package — the request limits and attributes, trusted
 documents, dispatch hooks, `RegisterHTTP`, proto ingest, pubsub — is
 experimental and may shift on a minor.
