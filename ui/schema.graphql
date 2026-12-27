@@ -1512,6 +1512,13 @@ type admin_PutExternalDependentOutBody {
   warnings: [String!]
 }
 
+type admin_QuarantineInfo {
+  """The build error with this slot added to the services kept before it. Empty in a restricted admin view (it can name other services)."""
+  reason: String!
+  """When the slot was quarantined on this node."""
+  sinceUnixMs: Long!
+}
+
 input admin_QuotaInBodyInput {
   """Caller id. Exactly one of caller and default."""
   caller: String
@@ -1725,6 +1732,7 @@ type admin_ServiceInfo {
   namespace: String!
   owner: admin_OwnerInfo
   public: Boolean!
+  quarantine: admin_QuarantineInfo
   rejectedJoins: admin_RejectedJoinInfo
   replicaCount: Int!
   subscribes: [admin_SubscriptionInfo!]
