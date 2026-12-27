@@ -49,6 +49,29 @@ type capturedOp struct {
 	claimed bool
 }
 
+// StrictRegister(true) makes Register, RegisterSSE or Subscribe after
+// the schema is built panic, naming the operation. Default false: the
+// late operation serves REST (huma registered it) and is left out of
+// GraphQL, gRPC and the schema without an error.
+//
+// Stability: experimental
+func (g *Gateway) StrictRegister(strict bool) *Gateway {
+	g.strictRegister = strict
+	return g
+}
+
+// lateRegister reports whether the schema is built, so the caller
+// drops the capture; with StrictRegister it panics instead.
+func (g *Gateway) lateRegister(fn, opID string) bool {
+	if !g.built {
+		return false
+	}
+	if g.strictRegister {
+		panic(fmt.Sprintf("gat: %s %q after the schema is built: call it before RegisterHuma, RegisterHTTP or New(regs...)", fn, opID))
+	}
+	return true
+}
+
 // Register is the paired drop-in for huma.Register. It registers the
 // operation with huma exactly as huma.Register would, and also
 // captures the handler ref on g so RegisterHuma can wire an
@@ -64,12 +87,13 @@ type capturedOp struct {
 // Register after the schema is built returns silently (huma
 // registration still succeeds; the capture is dropped) — a hard
 // panic was rejected because tests sometimes register more after
-// inspecting the schema. Order matters in production code.
+// inspecting the schema. Order matters in production code; set
+// StrictRegister(true) to make a late registration panic.
 //
 // Stability: stable
 func Register[I, O any](api huma.API, g *Gateway, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
 	huma.Register(api, op, handler)
-	if g.built {
+	if g.lateRegister("Register", op.OperationID) {
 		return
 	}
 	// Same chain, same order, captured at the same moment huma.Register

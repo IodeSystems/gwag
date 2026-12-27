@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"nhooyr.io/websocket"
 )
@@ -20,12 +19,11 @@ import (
 // {channel, payload} shape of Event. The stream ends when the client
 // disconnects or the gateway is closed. When EnableSubscribeAuth is
 // set, the request must also carry valid `token` and `ts` query
-// parameters minted by SignSubscribeToken.
+// parameters minted by SignSubscribeToken. WSWriteTimeout,
+// WSOriginPatterns and WSSkipOriginCheck apply.
 //
 // Stability: experimental
 const SubscribePath = "/_gat/subscribe"
-
-const wsWriteTimeout = 5 * time.Second
 
 // subscribeWSHandler upgrades the request to a WebSocket and streams
 // pubsub events matching the `channel` query parameter. It is a
@@ -46,7 +44,10 @@ func (g *Gateway) subscribeWSHandler() http.Handler {
 			return
 		}
 
-		conn, err := websocket.Accept(w, r, nil)
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
+			OriginPatterns:     g.ws.originPatterns,
+			InsecureSkipVerify: g.ws.skipOrigin,
+		})
 		if err != nil {
 			return // Accept has already written the failure
 		}
@@ -57,6 +58,7 @@ func (g *Gateway) subscribeWSHandler() http.Handler {
 		// drops — the disconnect signal for this push-only stream.
 		ctx := conn.CloseRead(r.Context())
 
+		writeTimeout := g.ws.writeOr()
 		events, cancel := g.pubsub.Subscribe(pattern)
 		defer cancel()
 
@@ -74,7 +76,7 @@ func (g *Gateway) subscribeWSHandler() http.Handler {
 				if err != nil {
 					continue
 				}
-				wctx, wcancel := context.WithTimeout(ctx, wsWriteTimeout)
+				wctx, wcancel := context.WithTimeout(ctx, writeTimeout)
 				err = conn.Write(wctx, websocket.MessageText, data)
 				wcancel()
 				if err != nil {

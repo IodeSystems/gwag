@@ -41,12 +41,13 @@ import (
 // rejection fails the request with its status instead of opening the
 // stream.
 //
-// Must be called before RegisterHuma.
+// Must be called before RegisterHuma; a later call serves REST only
+// (see StrictRegister).
 //
 // Stability: stable
 func RegisterSSE[I any](api huma.API, g *Gateway, op huma.Operation, eventTypeMap map[string]any, f func(ctx context.Context, input *I, send sse.Sender)) {
 	sse.Register(api, op, eventTypeMap, f)
-	if g.built {
+	if g.lateRegister("RegisterSSE", op.OperationID) {
 		return
 	}
 	if len(eventTypeMap) == 0 {

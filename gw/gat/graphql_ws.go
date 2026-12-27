@@ -55,6 +55,78 @@ func ConnectionInitPayload(ctx context.Context) json.RawMessage {
 	return p
 }
 
+// Defaults for WSInitTimeout and WSWriteTimeout.
+const (
+	defaultWSInitTimeout  = 3 * time.Second // graphql-ws reference default
+	defaultWSWriteTimeout = 5 * time.Second
+)
+
+// wsOptions are the graphql-transport-ws settings; zero values keep
+// the defaults.
+type wsOptions struct {
+	initTimeout    time.Duration
+	writeTimeout   time.Duration
+	originPatterns []string
+	skipOrigin     bool
+}
+
+// WSInitTimeout sets how long a graphql-transport-ws client has to
+// send connection_init after the upgrade. Default 3s; d <= 0 keeps
+// the default. Set it before serving.
+//
+// Stability: experimental
+func (g *Gateway) WSInitTimeout(d time.Duration) *Gateway {
+	g.ws.initTimeout = d
+	return g
+}
+
+// WSWriteTimeout bounds each write to a WebSocket client (GraphQL and
+// SubscribePath); a write that misses it closes the connection.
+// Default 5s; d <= 0 keeps the default. Set it before serving.
+//
+// Stability: experimental
+func (g *Gateway) WSWriteTimeout(d time.Duration) *Gateway {
+	g.ws.writeTimeout = d
+	return g
+}
+
+// WSOriginPatterns sets the origins a WebSocket upgrade (GraphQL and
+// SubscribePath) may come from, besides the request's own host: host
+// patterns as in websocket.AcceptOptions.OriginPatterns (path.Match
+// syntax, e.g. "*.example.com"). Default none: Origin must equal
+// Host. Set it before serving.
+//
+// Stability: experimental
+func (g *Gateway) WSOriginPatterns(patterns ...string) *Gateway {
+	g.ws.originPatterns = append([]string(nil), patterns...)
+	return g
+}
+
+// WSSkipOriginCheck(true) accepts a WebSocket upgrade (GraphQL and
+// SubscribePath) from any Origin. Use it only when the embedder checks
+// the origin before the request reaches gat (an auth gate in front of
+// the handler). Default false. Set it before serving.
+//
+// Stability: experimental
+func (g *Gateway) WSSkipOriginCheck(skip bool) *Gateway {
+	g.ws.skipOrigin = skip
+	return g
+}
+
+func (o wsOptions) initOr() time.Duration {
+	if o.initTimeout > 0 {
+		return o.initTimeout
+	}
+	return defaultWSInitTimeout
+}
+
+func (o wsOptions) writeOr() time.Duration {
+	if o.writeTimeout > 0 {
+		return o.writeTimeout
+	}
+	return defaultWSWriteTimeout
+}
+
 func isWebSocketUpgrade(r *http.Request) bool {
 	return strings.EqualFold(r.Header.Get("Upgrade"), "websocket") &&
 		strings.Contains(strings.ToLower(r.Header.Get("Connection")), "upgrade")
@@ -66,7 +138,9 @@ func isWebSocketUpgrade(r *http.Request) bool {
 // parent context (r's, or the WSUpgrade hook's).
 func (g *Gateway) serveGraphQLWS(parent context.Context, w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		Subprotocols: []string{wsSubprotocol},
+		Subprotocols:       []string{wsSubprotocol},
+		OriginPatterns:     g.ws.originPatterns,
+		InsecureSkipVerify: g.ws.skipOrigin,
 	})
 	if err != nil {
 		return
@@ -84,6 +158,7 @@ func (g *Gateway) serveGraphQLWS(parent context.Context, w http.ResponseWriter, 
 	// them: same connection, same client.
 	ctx, _ = newScope(ctx, r, false)
 
+	writeTimeout := g.ws.writeOr()
 	// websocket.Conn isn't safe for concurrent writes.
 	var writeMu sync.Mutex
 	writeMsg := func(m wsMessage) error {
@@ -93,7 +168,7 @@ func (g *Gateway) serveGraphQLWS(parent context.Context, w http.ResponseWriter, 
 		}
 		writeMu.Lock()
 		defer writeMu.Unlock()
-		wctx, wcancel := context.WithTimeout(ctx, 5*time.Second)
+		wctx, wcancel := context.WithTimeout(ctx, writeTimeout)
 		defer wcancel()
 		return conn.Write(wctx, websocket.MessageText, b)
 	}
@@ -108,13 +183,14 @@ func (g *Gateway) serveGraphQLWS(parent context.Context, w http.ResponseWriter, 
 		subsMu.Unlock()
 	}()
 
-	// connection_init must arrive within 3s (graphql-ws reference
-	// default).
-	initCtx, initCancel := context.WithTimeout(ctx, 3*time.Second)
-	defer initCancel()
-	mt, raw, err := conn.Read(initCtx)
-	if err != nil {
+	// connection_init must arrive within WSInitTimeout. A timer, not a
+	// read deadline: an expired Read context drops the connection
+	// without a close frame, and the client should see the reason.
+	initTimer := time.AfterFunc(g.ws.initOr(), func() {
 		_ = conn.Close(websocket.StatusPolicyViolation, "init timeout")
+	})
+	mt, raw, err := conn.Read(ctx)
+	if !initTimer.Stop() || err != nil {
 		return
 	}
 	if mt != websocket.MessageText {

@@ -172,6 +172,18 @@ With one event type the field and the stream message are that type.
   the stream starts, with its status, on every surface.
 - `gat.PubSub()` can feed a handler; it is best-effort with no history
   (see [`gat-pubsub.md`](./gat-pubsub.md)).
+- WebSocket settings, set before serving, apply to `{prefix}/graphql`
+  and `{prefix}/_gat/subscribe`:
+
+  ```go
+  g.WSInitTimeout(30 * time.Second)  // connection_init deadline; default 3s
+  g.WSWriteTimeout(30 * time.Second) // per write; default 5s
+  g.WSOriginPatterns("*.example.com") // origins besides Host; default none
+  g.WSSkipOriginCheck(true)          // any origin: your gate checked it
+  ```
+
+  A client that misses the init deadline gets close code 1008,
+  reason `init timeout`.
 
 ### Pub/sub transport (`UseBus`, `gatnats`)
 
@@ -1138,6 +1150,10 @@ test against a failure mode that otherwise ships silently.
 
 ## Constraints (current shape)
 
+- Register every operation before `RegisterHuma` (or `RegisterHTTP`,
+  `New(regs...)`). A later `Register`, `RegisterSSE` or `Subscribe`
+  serves REST only, with no error; `g.StrictRegister(true)` makes it
+  panic, naming the operation.
 - One huma API per gat gateway, or one per version of a single
   namespace (`RegisterHumaVersion`, above). Several namespaces from
   several huma APIs are doable (BYO-IR path) but not the recommended

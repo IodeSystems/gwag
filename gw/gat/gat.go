@@ -132,6 +132,12 @@ type Gateway struct {
 	// opCounts caches operation counts of batched documents, for the
 	// batch-wide MaxOperations check.
 	opCounts opCountCache
+	// ws holds the graphql-transport-ws settings (WSInitTimeout,
+	// WSWriteTimeout, WSOriginPatterns, WSSkipOriginCheck).
+	ws wsOptions
+	// strictRegister makes a registration after the build panic
+	// (StrictRegister).
+	strictRegister bool
 	// hook, when set (HookDispatch), runs around every in-process
 	// operation call with its context. nil = off.
 	hook DispatchHook

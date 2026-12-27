@@ -46,7 +46,7 @@ type subscriptionOutput[O any] struct {
 //
 // Stability: experimental
 func Subscribe[I, O any](api huma.API, g *Gateway, op huma.Operation, source func(context.Context, *I) (<-chan *O, error)) {
-	if g.built {
+	if g.lateRegister("Subscribe", op.OperationID) {
 		return
 	}
 	if op.OperationID == "" {
