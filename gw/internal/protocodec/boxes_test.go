@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // Box and unbox are inverses, through two levels of nesting and a
@@ -26,7 +27,7 @@ func TestListRowsRoundTrip(t *testing.T) {
 			{Name: "flat", Type: ir.TypeRef{Builtin: ir.ScalarInt32}, Repeated: true, OneofIndex: -1},
 		}}},
 	}
-	fds, err := ir.RenderProtoFiles([]*ir.Service{svc})
+	fds, err := irproto.RenderProtoFiles([]*ir.Service{svc})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestMapBoxesRoundTrip(t *testing.T) {
 			{Name: "cube", Type: mapOf(mapOf(mapOf(i32))), OneofIndex: -1},
 		}}},
 	}
-	fds, err := ir.RenderProtoFiles([]*ir.Service{svc})
+	fds, err := irproto.RenderProtoFiles([]*ir.Service{svc})
 	if err != nil {
 		t.Fatal(err)
 	}

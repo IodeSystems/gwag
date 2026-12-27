@@ -1,7 +1,8 @@
-package ir
+package irproto
 
 import (
 	"fmt"
+	"github.com/iodesystems/gwag/v2/gw/ir"
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -29,7 +30,7 @@ import (
 // non-proto services emit one synthesized file each.
 //
 // Stability: stable
-func RenderProtoFiles(svcs []*Service) (*descriptorpb.FileDescriptorSet, error) {
+func RenderProtoFiles(svcs []*ir.Service) (*descriptorpb.FileDescriptorSet, error) {
 	fds := &descriptorpb.FileDescriptorSet{}
 	seen := map[string]bool{} // dedupe by file path
 
@@ -51,8 +52,8 @@ func RenderProtoFiles(svcs []*Service) (*descriptorpb.FileDescriptorSet, error) 
 	return fds, nil
 }
 
-func renderProtoService(svc *Service) (*descriptorpb.FileDescriptorProto, error) {
-	if svc.OriginKind == KindProto {
+func renderProtoService(svc *ir.Service) (*descriptorpb.FileDescriptorProto, error) {
+	if svc.OriginKind == ir.KindProto {
 		// Same-kind shortcut: emit the captured source file.
 		fp, ok := svc.Origin.(*descriptorpb.FileDescriptorProto)
 		if ok && fp != nil {
@@ -77,13 +78,13 @@ func renderProtoService(svc *Service) (*descriptorpb.FileDescriptorProto, error)
 	// Emit messages + enums for every Type in the service. Ordering:
 	// declaration order (we don't track it explicitly; iterate by
 	// looking at Operations' references first then the rest).
-	for _, t := range stableTypeOrder(svc) {
+	for _, t := range svc.SortedTypes() {
 		switch t.TypeKind {
-		case TypeObject, TypeInput:
+		case ir.TypeObject, ir.TypeInput:
 			fp.MessageType = append(fp.MessageType, renderProtoMessage(t, pkg))
-		case TypeEnum:
+		case ir.TypeEnum:
 			fp.EnumType = append(fp.EnumType, renderProtoEnum(t))
-		case TypeUnion:
+		case ir.TypeUnion:
 			// proto3 has no top-level union; a message holding one
 			// oneof stands in, so fields and outputs that name the
 			// union resolve.
@@ -111,7 +112,7 @@ func renderProtoService(svc *Service) (*descriptorpb.FileDescriptorProto, error)
 			Name: &serviceName,
 		}
 		for _, op := range flatOps {
-			if op.OriginKind == KindProto {
+			if op.OriginKind == ir.KindProto {
 				if mp, ok := op.Origin.(*descriptorpb.MethodDescriptorProto); ok && mp != nil {
 					sp.Method = append(sp.Method, mp)
 					continue
@@ -132,7 +133,7 @@ func renderProtoService(svc *Service) (*descriptorpb.FileDescriptorProto, error)
 			// natural name the wrapper would otherwise claim).
 			fullResp := ""
 			if op.Output != nil && !op.OutputRepeated && op.Output.IsNamed() {
-				if existing, ok := svc.Types[op.Output.Named]; ok && (existing.TypeKind == TypeObject || existing.TypeKind == TypeInput || existing.TypeKind == TypeUnion) {
+				if existing, ok := svc.Types[op.Output.Named]; ok && (existing.TypeKind == ir.TypeObject || existing.TypeKind == ir.TypeInput || existing.TypeKind == ir.TypeUnion) {
 					fullResp = pkg + "." + sanitizeProtoIdentifier(localName(op.Output.Named))
 				}
 			}
@@ -144,7 +145,7 @@ func renderProtoService(svc *Service) (*descriptorpb.FileDescriptorProto, error)
 
 			fp.Service = append(fp.Service, &descriptorpb.ServiceDescriptorProto{Name: &serviceName, Method: []*descriptorpb.MethodDescriptorProto{}})
 			lastSP := fp.Service[len(fp.Service)-1]
-			streamServer := op.Kind == OpSubscription
+			streamServer := op.Kind == ir.OpSubscription
 			streamClient := op.StreamingClient
 			lastSP.Method = append(lastSP.Method, &descriptorpb.MethodDescriptorProto{
 				Name:            stringPtr(op.Name),
@@ -173,7 +174,7 @@ func renderProtoService(svc *Service) (*descriptorpb.FileDescriptorProto, error)
 		// (FileDescriptorProto.service=6, ServiceDescriptorProto.method=2).
 		var locs []*descriptorpb.SourceCodeInfo_Location
 		for i, op := range flatOps {
-			lead := protoMetaComment(op.Ref, op.Annotations)
+			lead := ir.ProtoMetaComment(op.Ref, op.Annotations)
 			if lead == "" {
 				continue
 			}
@@ -241,7 +242,7 @@ func fixupEnumFields(m *descriptorpb.DescriptorProto, enumNames map[string]bool)
 // loaders reject duplicate message names. The "_Wrap" suffix is
 // arbitrary; what matters is that the wrapper is structurally
 // addressable but not name-identical to a user-facing type.
-func uniqueSynthName(svc *Service, base string) string {
+func uniqueSynthName(svc *ir.Service, base string) string {
 	if _, taken := svc.Types[base]; !taken {
 		return base
 	}
@@ -257,7 +258,7 @@ func uniqueSynthName(svc *Service, base string) string {
 // synthRequestMessage builds a DescriptorProto whose fields mirror
 // the operation's Args. Used when an Operation has no proto Origin
 // (OpenAPI / GraphQL ingest); proto3 needs a concrete input message.
-func synthRequestMessage(name string, args []*Arg, pkg string) *descriptorpb.DescriptorProto {
+func synthRequestMessage(name string, args []*ir.Arg, pkg string) *descriptorpb.DescriptorProto {
 	mp := &descriptorpb.DescriptorProto{Name: &name}
 	num := int32(0)
 	for _, a := range args {
@@ -265,7 +266,7 @@ func synthRequestMessage(name string, args []*Arg, pkg string) *descriptorpb.Des
 			continue
 		}
 		num++
-		f := &Field{
+		f := &ir.Field{
 			Name:     a.Name,
 			Type:     a.Type,
 			Repeated: a.Repeated,
@@ -282,13 +283,13 @@ func synthRequestMessage(name string, args []*Arg, pkg string) *descriptorpb.Des
 // `<Op>Response` message with one field "value" — an artifact of
 // the lossy cross-kind translation since proto methods always
 // return a message, never a primitive.
-func synthResponseMessage(name string, output *TypeRef, repeated bool, pkg string) *descriptorpb.DescriptorProto {
+func synthResponseMessage(name string, output *ir.TypeRef, repeated bool, pkg string) *descriptorpb.DescriptorProto {
 	mp := &descriptorpb.DescriptorProto{Name: &name}
 	if output == nil {
 		return mp
 	}
 	num := int32(1)
-	f := &Field{
+	f := &ir.Field{
 		Name:     "value",
 		Type:     *output,
 		Repeated: repeated,
@@ -307,14 +308,14 @@ func synthResponseMessage(name string, output *TypeRef, repeated bool, pkg strin
 // Field names are the snake_case variant names. Variants that are not
 // objects in svc.Types (proto has no scalar oneof member to point at
 // for a non-message variant) are skipped.
-func renderProtoUnion(svc *Service, t *Type, pkg string) *descriptorpb.DescriptorProto {
+func renderProtoUnion(svc *ir.Service, t *ir.Type, pkg string) *descriptorpb.DescriptorProto {
 	name := sanitizeProtoIdentifier(localName(t.Name))
 	mp := &descriptorpb.DescriptorProto{Name: &name}
 	oneof := int32(0)
 	seen := map[string]bool{}
 	for _, v := range t.Variants {
 		vt, ok := svc.Types[v]
-		if !ok || (vt.TypeKind != TypeObject && vt.TypeKind != TypeInput) {
+		if !ok || (vt.TypeKind != ir.TypeObject && vt.TypeKind != ir.TypeInput) {
 			continue
 		}
 		fieldName := ProtoUnionFieldName(v)
@@ -322,7 +323,7 @@ func renderProtoUnion(svc *Service, t *Type, pkg string) *descriptorpb.Descripto
 			fieldName = fmt.Sprintf("%s_%d", base, i)
 		}
 		seen[fieldName] = true
-		f := &Field{Name: fieldName, Type: TypeRef{Named: v}}
+		f := &ir.Field{Name: fieldName, Type: ir.TypeRef{Named: v}}
 		fd, _ := renderProtoField(f, int32(len(mp.Field)+1), pkg, name)
 		fd.OneofIndex = &oneof
 		mp.Field = append(mp.Field, fd)
@@ -358,8 +359,8 @@ func ProtoUnionFieldName(variant string) string {
 	return b.String()
 }
 
-func renderProtoMessage(t *Type, pkg string) *descriptorpb.DescriptorProto {
-	if t.OriginKind == KindProto {
+func renderProtoMessage(t *ir.Type, pkg string) *descriptorpb.DescriptorProto {
+	if t.OriginKind == ir.KindProto {
 		if mp, ok := t.Origin.(*descriptorpb.DescriptorProto); ok && mp != nil {
 			return mp
 		}
@@ -463,8 +464,8 @@ func EnumValueByExternalName(ed protoreflect.EnumDescriptor, name string) protor
 	return ed.Values().ByName(protoreflect.Name(ProtoEnumValueName(string(ed.Name()), name)))
 }
 
-func renderProtoEnum(t *Type) *descriptorpb.EnumDescriptorProto {
-	if t.OriginKind == KindProto {
+func renderProtoEnum(t *ir.Type) *descriptorpb.EnumDescriptorProto {
+	if t.OriginKind == ir.KindProto {
 		if ep, ok := t.Origin.(*descriptorpb.EnumDescriptorProto); ok && ep != nil {
 			return ep
 		}
@@ -494,7 +495,7 @@ func renderProtoEnum(t *Type) *descriptorpb.EnumDescriptorProto {
 // nest inside the parent — proto3 has no standalone map type, so
 // `map<K,V> foo` is sugar for `repeated FooEntry foo` plus a nested
 // entry message marked `map_entry`.
-func renderProtoField(f *Field, defaultNumber int32, pkg, parent string) (*descriptorpb.FieldDescriptorProto, []*descriptorpb.DescriptorProto) {
+func renderProtoField(f *ir.Field, defaultNumber int32, pkg, parent string) (*descriptorpb.FieldDescriptorProto, []*descriptorpb.DescriptorProto) {
 	num := f.ProtoNumber
 	if num == 0 {
 		num = defaultNumber
@@ -536,7 +537,7 @@ func renderProtoField(f *Field, defaultNumber int32, pkg, parent string) (*descr
 		// synthesised `<Field>Row { repeated T value = 1; }`, rendered
 		// recursively for deeper nesting. The box is hosted by parent.
 		row := protoListRowName(f.Name)
-		inner := &Field{Name: "value", Type: f.Type.List.Elem, Repeated: true}
+		inner := &ir.Field{Name: "value", Type: f.Type.List.Elem, Repeated: true}
 		fd, nested := renderProtoField(inner, 1, pkg, qualifyLocal(row, parent))
 		box := &descriptorpb.DescriptorProto{Name: stringPtr(row)}
 		box.Field = append(box.Field, fd)
@@ -569,7 +570,7 @@ func renderProtoField(f *Field, defaultNumber int32, pkg, parent string) (*descr
 // The wrapper and anything it in turn needs come back as `extra` for
 // the parent message to host: a map_entry message is synthetic and
 // must not itself carry nested types.
-func renderProtoMapEntry(f *Field, pkg, parent string) (entry *descriptorpb.DescriptorProto, extra []*descriptorpb.DescriptorProto) {
+func renderProtoMapEntry(f *ir.Field, pkg, parent string) (entry *descriptorpb.DescriptorProto, extra []*descriptorpb.DescriptorProto) {
 	name := protoMapEntryName(f.Name)
 	mapEntry := true
 	entry = &descriptorpb.DescriptorProto{
@@ -592,7 +593,7 @@ func renderProtoMapEntry(f *Field, pkg, parent string) (entry *descriptorpb.Desc
 		// Box the inner map. The wrapper's own field recurses, so
 		// map<string, map<string, map<string, T>>> renders correctly.
 		wrapper := protoMapValueName(f.Name)
-		inner := &Field{Name: "value", Type: val}
+		inner := &ir.Field{Name: "value", Type: val}
 		fd, nested := renderProtoField(inner, 1, pkg, qualifyLocal(wrapper, parent))
 		box := &descriptorpb.DescriptorProto{Name: stringPtr(wrapper)}
 		box.Field = append(box.Field, fd)
@@ -604,7 +605,7 @@ func renderProtoMapEntry(f *Field, pkg, parent string) (entry *descriptorpb.Desc
 	case val.IsList():
 		// A list as a map value: box it as a list row (see IsListRow).
 		wrapper := protoListRowName(f.Name)
-		inner := &Field{Name: "value", Type: val.List.Elem, Repeated: true}
+		inner := &ir.Field{Name: "value", Type: val.List.Elem, Repeated: true}
 		fd, nested := renderProtoField(inner, 1, pkg, qualifyLocal(wrapper, parent))
 		box := &descriptorpb.DescriptorProto{Name: stringPtr(wrapper)}
 		box.Field = append(box.Field, fd)
@@ -761,8 +762,8 @@ func looksFullyQualified(name, pkg string) bool {
 	return name[:len(pkg)] == pkg && name[len(pkg)] == '.'
 }
 
-func renderProtoMethod(op *Operation, pkg string) *descriptorpb.MethodDescriptorProto {
-	if op.OriginKind == KindProto {
+func renderProtoMethod(op *ir.Operation, pkg string) *descriptorpb.MethodDescriptorProto {
+	if op.OriginKind == ir.KindProto {
 		if mp, ok := op.Origin.(*descriptorpb.MethodDescriptorProto); ok && mp != nil {
 			return mp
 		}
@@ -772,7 +773,7 @@ func renderProtoMethod(op *Operation, pkg string) *descriptorpb.MethodDescriptor
 	// the bench needs it.
 	in := "google.protobuf.Empty"
 	outName := "google.protobuf.Empty"
-	streamServer := op.Kind == OpSubscription
+	streamServer := op.Kind == ir.OpSubscription
 	streamClient := op.StreamingClient
 	mp := &descriptorpb.MethodDescriptorProto{
 		Name:            stringPtr(op.Name),
@@ -782,28 +783,6 @@ func renderProtoMethod(op *Operation, pkg string) *descriptorpb.MethodDescriptor
 		ServerStreaming: &streamServer,
 	}
 	return mp
-}
-
-// stableTypeOrder iterates types in a deterministic order (sorted
-// by Name) so RenderProtoFiles output is reproducible regardless
-// of map iteration.
-func stableTypeOrder(svc *Service) []*Type {
-	out := make([]*Type, 0, len(svc.Types))
-	keys := make([]string, 0, len(svc.Types))
-	for k := range svc.Types {
-		keys = append(keys, k)
-	}
-	// Use sort.Strings via a tiny copy — avoids importing sort in
-	// callers that don't need it.
-	for i := 1; i < len(keys); i++ {
-		for j := i; j > 0 && keys[j] < keys[j-1]; j-- {
-			keys[j], keys[j-1] = keys[j-1], keys[j]
-		}
-	}
-	for _, k := range keys {
-		out = append(out, svc.Types[k])
-	}
-	return out
 }
 
 // localName extracts the unqualified message / enum name from a
@@ -819,25 +798,25 @@ func localName(fullName string) string {
 
 func stringPtr(s string) *string { return &s }
 
-func scalarToProtoKind(s ScalarKind) descriptorpb.FieldDescriptorProto_Type {
+func scalarToProtoKind(s ir.ScalarKind) descriptorpb.FieldDescriptorProto_Type {
 	switch s {
-	case ScalarBool:
+	case ir.ScalarBool:
 		return descriptorpb.FieldDescriptorProto_TYPE_BOOL
-	case ScalarString, ScalarTimestamp, ScalarID:
+	case ir.ScalarString, ir.ScalarTimestamp, ir.ScalarID:
 		return descriptorpb.FieldDescriptorProto_TYPE_STRING
-	case ScalarBytes:
+	case ir.ScalarBytes:
 		return descriptorpb.FieldDescriptorProto_TYPE_BYTES
-	case ScalarInt32:
+	case ir.ScalarInt32:
 		return descriptorpb.FieldDescriptorProto_TYPE_INT32
-	case ScalarUInt32:
+	case ir.ScalarUInt32:
 		return descriptorpb.FieldDescriptorProto_TYPE_UINT32
-	case ScalarInt64:
+	case ir.ScalarInt64:
 		return descriptorpb.FieldDescriptorProto_TYPE_INT64
-	case ScalarUInt64:
+	case ir.ScalarUInt64:
 		return descriptorpb.FieldDescriptorProto_TYPE_UINT64
-	case ScalarFloat:
+	case ir.ScalarFloat:
 		return descriptorpb.FieldDescriptorProto_TYPE_FLOAT
-	case ScalarDouble:
+	case ir.ScalarDouble:
 		return descriptorpb.FieldDescriptorProto_TYPE_DOUBLE
 	}
 	return descriptorpb.FieldDescriptorProto_TYPE_STRING

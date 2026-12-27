@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // wrapCanonicalDispatcherWithChain returns an ir.Dispatcher that
@@ -169,7 +170,7 @@ func (g *Gateway) hasRuntimeMiddleware() bool {
 func (g *Gateway) buildOpInputDescriptorsLocked(svcs []*ir.Service) map[ir.SchemaID]protoreflect.MessageDescriptor {
 	out := map[ir.SchemaID]protoreflect.MessageDescriptor{}
 	for _, svc := range svcs {
-		fds, err := ir.RenderProtoFiles([]*ir.Service{svc})
+		fds, err := irproto.RenderProtoFiles([]*ir.Service{svc})
 		if err != nil || fds == nil || len(fds.File) == 0 {
 			continue
 		}

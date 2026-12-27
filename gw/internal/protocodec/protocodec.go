@@ -27,6 +27,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // Options selects the per-caller behaviour of ArgsToMessage. The zero
@@ -259,7 +260,7 @@ func (o Options) toProtoScalar(fd protoreflect.FieldDescriptor, v any) (protoref
 		case string:
 			// Rendered enums carry a type prefix on the descriptor; every other
 			// surface speaks the unprefixed name, so resolve both spellings.
-			ev := ir.EnumValueByExternalName(fd.Enum(), x)
+			ev := irproto.EnumValueByExternalName(fd.Enum(), x)
 			if ev == nil {
 				return protoreflect.Value{}, fmt.Errorf("unknown enum value %q for %s", x, fd.Enum().FullName())
 			}

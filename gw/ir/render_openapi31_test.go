@@ -4,13 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
-
-	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
 )
 
 // openapi30Spec uses every 3.0 schema form the 3.1 conversion rewrites.
@@ -90,10 +89,18 @@ func mustJSON(t *testing.T, v any) []byte {
 	return b
 }
 
+// greeterService is examples/multi/protos/greeter.proto as
+// irproto.IngestProto gives it (Origin dropped), read from
+// testdata/greeter_ir.json so ir's tests need no protobuf.
 func greeterService() *Service {
-	svc := IngestProto(greeterv1.File_greeter_proto)[0]
-	svc.Namespace = "greeter"
-	svc.Version = "v1"
+	b, err := os.ReadFile("testdata/greeter_ir.json")
+	if err != nil {
+		panic(err)
+	}
+	svc := &Service{}
+	if err := json.Unmarshal(b, svc); err != nil {
+		panic(err)
+	}
 	return svc
 }
 
@@ -214,18 +221,6 @@ func TestIngestOpenAPI_NullableRef(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestRenderOpenAPIWith_31Proto(t *testing.T) {
-	svc := greeterService()
-	out, err := RenderOpenAPIWith(svc, RenderOpenAPIOptions{Version: "3.1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.OpenAPI != OpenAPI31Version {
-		t.Fatalf("openapi = %q", out.OpenAPI)
-	}
-	loadSpec(t, mustJSON(t, out))
 }
 
 // summarizeIR lists the operations and types of svc in a form that

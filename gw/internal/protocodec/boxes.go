@@ -1,19 +1,18 @@
 package protocodec
 
 // Nested lists and maps over gRPC. proto has no list of lists and no
-// map of maps, so ir.RenderProtoFiles boxes each inner list in a
-// `<Field>Row { repeated T value = 1; }` message (ir.IsListRow) and
+// map of maps, so irproto.RenderProtoFiles boxes each inner list in a
+// `<Field>Row { repeated T value = 1; }` message (irproto.IsListRow) and
 // each inner map in a `<Field>Value { map<K,V> value = 1; }` message
-// (ir.IsMapValueBox). The handlers behind a gRPC route speak plain
+// (irproto.IsMapValueBox). The handlers behind a gRPC route speak plain
 // JSON-shaped values, where an inner list or map is itself. Box and
 // Unbox convert between the two, guided by the message descriptor.
 
 import (
 	"sync"
 
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 	"google.golang.org/protobuf/reflect/protoreflect"
-
-	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
 var hasBoxesCache sync.Map // protoreflect.MessageDescriptor → bool
@@ -52,7 +51,7 @@ func hasBoxes(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]
 }
 
 func isBox(md protoreflect.MessageDescriptor) bool {
-	return ir.IsListRow(md) || ir.IsMapValueBox(md)
+	return irproto.IsListRow(md) || irproto.IsMapValueBox(md)
 }
 
 // fieldMessage is the message a field holds: its own message type, or

@@ -31,6 +31,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 type decChild struct {
@@ -728,7 +729,7 @@ func TestDecodePlan_FormsForRealGatOperations(t *testing.T) {
 	if err := RegisterHuma(api, g, "/api"); err != nil {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
-	fds, err := ir.RenderProtoFiles(g.services)
+	fds, err := irproto.RenderProtoFiles(g.services)
 	if err != nil {
 		t.Fatal(err)
 	}

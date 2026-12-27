@@ -1,0 +1,358 @@
+{
+ "ChannelBindings": null,
+ "Deprecated": "",
+ "Description": "",
+ "Groups": null,
+ "Internal": false,
+ "Namespace": "greeter",
+ "Operations": [
+  {
+   "Annotations": null,
+   "Args": [
+    {
+     "Default": null,
+     "Description": "",
+     "ItemRequired": false,
+     "Name": "name",
+     "OpenAPILocation": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    }
+   ],
+   "Deprecated": "",
+   "Description": "",
+   "HTTPMethod": "",
+   "HTTPPath": "",
+   "Kind": 0,
+   "MultipartBody": false,
+   "Name": "Hello",
+   "Origin": null,
+   "OriginKind": 1,
+   "Output": {
+    "Builtin": 0,
+    "List": null,
+    "Map": null,
+    "Named": "greeter.v1.HelloResponse",
+    "ScalarName": ""
+   },
+   "OutputItemRequired": false,
+   "OutputRepeated": false,
+   "OutputRequired": false,
+   "Ref": "",
+   "SchemaID": "",
+   "StreamingClient": false,
+   "Tags": null
+  },
+  {
+   "Annotations": null,
+   "Args": [
+    {
+     "Default": null,
+     "Description": "",
+     "ItemRequired": false,
+     "Name": "name",
+     "OpenAPILocation": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    }
+   ],
+   "Deprecated": "",
+   "Description": "",
+   "HTTPMethod": "",
+   "HTTPPath": "",
+   "Kind": 2,
+   "MultipartBody": false,
+   "Name": "Greetings",
+   "Origin": null,
+   "OriginKind": 1,
+   "Output": {
+    "Builtin": 0,
+    "List": null,
+    "Map": null,
+    "Named": "greeter.v1.Greeting",
+    "ScalarName": ""
+   },
+   "OutputItemRequired": false,
+   "OutputRepeated": false,
+   "OutputRequired": false,
+   "Ref": "",
+   "SchemaID": "",
+   "StreamingClient": false,
+   "Tags": null
+  },
+  {
+   "Annotations": null,
+   "Args": [
+    {
+     "Default": null,
+     "Description": "",
+     "ItemRequired": false,
+     "Name": "name",
+     "OpenAPILocation": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    }
+   ],
+   "Deprecated": "",
+   "Description": "",
+   "HTTPMethod": "",
+   "HTTPPath": "",
+   "Kind": 2,
+   "MultipartBody": false,
+   "Name": "Echo",
+   "Origin": null,
+   "OriginKind": 1,
+   "Output": {
+    "Builtin": 0,
+    "List": null,
+    "Map": null,
+    "Named": "greeter.v1.HelloResponse",
+    "ScalarName": ""
+   },
+   "OutputItemRequired": false,
+   "OutputRepeated": false,
+   "OutputRequired": false,
+   "Ref": "",
+   "SchemaID": "",
+   "StreamingClient": true,
+   "Tags": null
+  }
+ ],
+ "Origin": null,
+ "OriginKind": 1,
+ "ServiceName": "GreeterService",
+ "Types": {
+  "greeter.v1.Greeting": {
+   "Annotations": null,
+   "Description": "",
+   "DiscriminatorMapping": null,
+   "DiscriminatorProperty": "",
+   "Enum": null,
+   "Fields": [
+    {
+     "Annotations": null,
+     "Default": null,
+     "Deprecated": "",
+     "Description": "",
+     "Example": null,
+     "Format": "",
+     "ItemRequired": false,
+     "JSONName": "greeting",
+     "MaxLength": null,
+     "Maximum": null,
+     "MinLength": null,
+     "Minimum": null,
+     "Name": "greeting",
+     "Nullable": false,
+     "OneofIndex": -1,
+     "Optional": false,
+     "Pattern": "",
+     "ProtoNumber": 1,
+     "Ref": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    },
+    {
+     "Annotations": null,
+     "Default": null,
+     "Deprecated": "",
+     "Description": "",
+     "Example": null,
+     "Format": "",
+     "ItemRequired": false,
+     "JSONName": "forName",
+     "MaxLength": null,
+     "Maximum": null,
+     "MinLength": null,
+     "Minimum": null,
+     "Name": "for_name",
+     "Nullable": false,
+     "OneofIndex": -1,
+     "Optional": false,
+     "Pattern": "",
+     "ProtoNumber": 2,
+     "Ref": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    }
+   ],
+   "Name": "greeter.v1.Greeting",
+   "Origin": null,
+   "OriginKind": 1,
+   "Ref": "",
+   "TypeKind": 0,
+   "Variants": null
+  },
+  "greeter.v1.GreetingsFilter": {
+   "Annotations": null,
+   "Description": "",
+   "DiscriminatorMapping": null,
+   "DiscriminatorProperty": "",
+   "Enum": null,
+   "Fields": [
+    {
+     "Annotations": null,
+     "Default": null,
+     "Deprecated": "",
+     "Description": "",
+     "Example": null,
+     "Format": "",
+     "ItemRequired": false,
+     "JSONName": "name",
+     "MaxLength": null,
+     "Maximum": null,
+     "MinLength": null,
+     "Minimum": null,
+     "Name": "name",
+     "Nullable": false,
+     "OneofIndex": -1,
+     "Optional": false,
+     "Pattern": "",
+     "ProtoNumber": 1,
+     "Ref": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    }
+   ],
+   "Name": "greeter.v1.GreetingsFilter",
+   "Origin": null,
+   "OriginKind": 1,
+   "Ref": "",
+   "TypeKind": 0,
+   "Variants": null
+  },
+  "greeter.v1.HelloRequest": {
+   "Annotations": null,
+   "Description": "",
+   "DiscriminatorMapping": null,
+   "DiscriminatorProperty": "",
+   "Enum": null,
+   "Fields": [
+    {
+     "Annotations": null,
+     "Default": null,
+     "Deprecated": "",
+     "Description": "",
+     "Example": null,
+     "Format": "",
+     "ItemRequired": false,
+     "JSONName": "name",
+     "MaxLength": null,
+     "Maximum": null,
+     "MinLength": null,
+     "Minimum": null,
+     "Name": "name",
+     "Nullable": false,
+     "OneofIndex": -1,
+     "Optional": false,
+     "Pattern": "",
+     "ProtoNumber": 1,
+     "Ref": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    }
+   ],
+   "Name": "greeter.v1.HelloRequest",
+   "Origin": null,
+   "OriginKind": 1,
+   "Ref": "",
+   "TypeKind": 0,
+   "Variants": null
+  },
+  "greeter.v1.HelloResponse": {
+   "Annotations": null,
+   "Description": "",
+   "DiscriminatorMapping": null,
+   "DiscriminatorProperty": "",
+   "Enum": null,
+   "Fields": [
+    {
+     "Annotations": null,
+     "Default": null,
+     "Deprecated": "",
+     "Description": "",
+     "Example": null,
+     "Format": "",
+     "ItemRequired": false,
+     "JSONName": "greeting",
+     "MaxLength": null,
+     "Maximum": null,
+     "MinLength": null,
+     "Minimum": null,
+     "Name": "greeting",
+     "Nullable": false,
+     "OneofIndex": -1,
+     "Optional": false,
+     "Pattern": "",
+     "ProtoNumber": 1,
+     "Ref": "",
+     "Repeated": false,
+     "Required": false,
+     "Type": {
+      "Builtin": 1,
+      "List": null,
+      "Map": null,
+      "Named": "",
+      "ScalarName": ""
+     }
+    }
+   ],
+   "Name": "greeter.v1.HelloResponse",
+   "Origin": null,
+   "OriginKind": 1,
+   "Ref": "",
+   "TypeKind": 0,
+   "Variants": null
+  }
+ },
+ "Version": "v1"
+}

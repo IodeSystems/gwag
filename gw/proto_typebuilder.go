@@ -4,6 +4,7 @@ import (
 	"github.com/IodeSystems/graphql-go/v3"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // newProtoIRTypeBuilder builds a single *IRTypeBuilder shared across
@@ -28,12 +29,12 @@ func newProtoIRTypeBuilder(slots map[poolKey]*slot, hides map[string]bool, uploa
 			if slot.proto == nil {
 				continue
 			}
-			svcs = ir.IngestProto(slot.proto.file)
+			svcs = irproto.IngestProto(slot.proto.file)
 		case slotKindInternalProto:
 			if slot.internalProto == nil {
 				continue
 			}
-			svcs = ir.IngestProto(slot.internalProto.file)
+			svcs = irproto.IngestProto(slot.internalProto.file)
 		default:
 			continue
 		}

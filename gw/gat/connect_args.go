@@ -26,10 +26,9 @@ import (
 	"encoding/base64"
 	"strconv"
 
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
-
-	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
 // messageToArgs converts msg into the args map bindInput expects.
@@ -122,7 +121,7 @@ func valueToAny(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
 		// to the bare number.
 		return float64(num)
 	case protoreflect.MessageKind, protoreflect.GroupKind:
-		if ir.IsListRow(fd.Message()) {
+		if irproto.IsListRow(fd.Message()) {
 			// One inner list of a nested list: the row box is a
 			// proto artefact; the handler wants the list itself.
 			row := fd.Message().Fields().Get(0)
@@ -131,7 +130,7 @@ func valueToAny(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
 			}
 			return fieldToAny(row, v.Message().Get(row))
 		}
-		if ir.IsMapValueBox(fd.Message()) {
+		if irproto.IsMapValueBox(fd.Message()) {
 			// Map of map: the Value box is a proto artefact too.
 			inner := fd.Message().Fields().Get(0)
 			if !v.Message().Has(inner) {

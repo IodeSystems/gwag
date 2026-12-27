@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // TestLoadProto_PreservesComments pins that the path-based proto load
@@ -20,7 +21,7 @@ func TestLoadProto_PreservesComments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadProto: %v", err)
 	}
-	svcs := ir.IngestProto(fd)
+	svcs := irproto.IngestProto(fd)
 	if len(svcs) == 0 {
 		t.Fatal("IngestProto returned no services")
 	}

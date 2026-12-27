@@ -1,10 +1,12 @@
-package ir
+package irproto
 
 import (
 	"fmt"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/iodesystems/gwag/v2/gw/ir"
 
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -20,13 +22,13 @@ func mustEntry(e *descriptorpb.DescriptorProto, _ []*descriptorpb.DescriptorProt
 	return e
 }
 
-func mapField(name string, val TypeRef) *Field {
-	return &Field{Name: name, Type: TypeRef{Map: &MapType{
-		KeyType: TypeRef{Builtin: ScalarString}, ValueType: val}}}
+func mapField(name string, val ir.TypeRef) *ir.Field {
+	return &ir.Field{Name: name, Type: ir.TypeRef{Map: &ir.MapType{
+		KeyType: ir.TypeRef{Builtin: ir.ScalarString}, ValueType: val}}}
 }
 
 func TestRenderProtoFieldEmitsMapEntry(t *testing.T) {
-	f := mapField("current", TypeRef{Builtin: ScalarString})
+	f := mapField("current", ir.TypeRef{Builtin: ir.ScalarString})
 	fd, nested := renderProtoField(f, 3, "kgraph.v1", "RenderResponse")
 	var entry *descriptorpb.DescriptorProto
 	if len(nested) > 0 {
@@ -63,16 +65,16 @@ func TestRenderProtoFieldEmitsMapEntry(t *testing.T) {
 // The regression that motivated this: no arm of renderProtoField may return a
 // field with no type. That is what protocompile rejects.
 func TestRenderProtoFieldNeverEmitsUntypedField(t *testing.T) {
-	cases := map[string]*Field{
-		"map of string":  mapField("m", TypeRef{Builtin: ScalarString}),
-		"map of message": mapField("m", TypeRef{Named: "Thing"}),
-		"map of map": {Name: "m", Type: TypeRef{Map: &MapType{
-			KeyType: TypeRef{Builtin: ScalarString},
-			ValueType: TypeRef{Map: &MapType{
-				KeyType: TypeRef{Builtin: ScalarString}, ValueType: TypeRef{Builtin: ScalarString}}}}}},
-		"builtin": {Name: "s", Type: TypeRef{Builtin: ScalarString}},
-		"named":   {Name: "n", Type: TypeRef{Named: "Thing"}},
-		"unknown": {Name: "u", Type: TypeRef{}},
+	cases := map[string]*ir.Field{
+		"map of string":  mapField("m", ir.TypeRef{Builtin: ir.ScalarString}),
+		"map of message": mapField("m", ir.TypeRef{Named: "Thing"}),
+		"map of map": {Name: "m", Type: ir.TypeRef{Map: &ir.MapType{
+			KeyType: ir.TypeRef{Builtin: ir.ScalarString},
+			ValueType: ir.TypeRef{Map: &ir.MapType{
+				KeyType: ir.TypeRef{Builtin: ir.ScalarString}, ValueType: ir.TypeRef{Builtin: ir.ScalarString}}}}}},
+		"builtin": {Name: "s", Type: ir.TypeRef{Builtin: ir.ScalarString}},
+		"named":   {Name: "n", Type: ir.TypeRef{Named: "Thing"}},
+		"unknown": {Name: "u", Type: ir.TypeRef{}},
 	}
 	for name, f := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -88,7 +90,7 @@ func TestRenderProtoFieldNeverEmitsUntypedField(t *testing.T) {
 }
 
 func TestRenderProtoMapEntryValueKinds(t *testing.T) {
-	named := mustEntry(renderProtoMapEntry(mapField("m", TypeRef{Named: "Thing"}), "pkg.v1", "P"))
+	named := mustEntry(renderProtoMapEntry(mapField("m", ir.TypeRef{Named: "Thing"}), "pkg.v1", "P"))
 	v := named.Field[1]
 	if v.GetType() != descriptorpb.FieldDescriptorProto_TYPE_MESSAGE {
 		t.Fatalf("message value: got %v", v.GetType())
@@ -97,26 +99,26 @@ func TestRenderProtoMapEntryValueKinds(t *testing.T) {
 		t.Fatalf("message value type name: got %q want %q", got, want)
 	}
 	// Already-qualified names must not be double-prefixed.
-	q := mustEntry(renderProtoMapEntry(mapField("m", TypeRef{Named: "pkg.v1.Thing"}), "pkg.v1", "P"))
+	q := mustEntry(renderProtoMapEntry(mapField("m", ir.TypeRef{Named: "pkg.v1.Thing"}), "pkg.v1", "P"))
 	if got, want := q.Field[1].GetTypeName(), ".pkg.v1.Thing"; got != want {
 		t.Fatalf("qualified value type name: got %q want %q", got, want)
 	}
-	num := mustEntry(renderProtoMapEntry(mapField("m", TypeRef{Builtin: ScalarInt32}), "pkg.v1", "P"))
-	if num.Field[1].GetType() != scalarToProtoKind(ScalarInt32) {
+	num := mustEntry(renderProtoMapEntry(mapField("m", ir.TypeRef{Builtin: ir.ScalarInt32}), "pkg.v1", "P"))
+	if num.Field[1].GetType() != scalarToProtoKind(ir.ScalarInt32) {
 		t.Fatalf("int value: got %v", num.Field[1].GetType())
 	}
 }
 
 // proto restricts map keys to integral and string types.
 func TestRenderProtoMapEntryKeyFallsBackToString(t *testing.T) {
-	f := &Field{Name: "m", Type: TypeRef{Map: &MapType{
-		KeyType:   TypeRef{Builtin: ScalarFloat},
-		ValueType: TypeRef{Builtin: ScalarString}}}}
+	f := &ir.Field{Name: "m", Type: ir.TypeRef{Map: &ir.MapType{
+		KeyType:   ir.TypeRef{Builtin: ir.ScalarFloat},
+		ValueType: ir.TypeRef{Builtin: ir.ScalarString}}}}
 	if k := mustEntry(renderProtoMapEntry(f, "pkg.v1", "P")).Field[0]; k.GetType() != descriptorpb.FieldDescriptorProto_TYPE_STRING {
 		t.Fatalf("a non-integral key must degrade to string, got %v", k.GetType())
 	}
-	f.Type.Map.KeyType = TypeRef{Builtin: ScalarInt32}
-	if k := mustEntry(renderProtoMapEntry(f, "pkg.v1", "P")).Field[0]; k.GetType() != scalarToProtoKind(ScalarInt32) {
+	f.Type.Map.KeyType = ir.TypeRef{Builtin: ir.ScalarInt32}
+	if k := mustEntry(renderProtoMapEntry(f, "pkg.v1", "P")).Field[0]; k.GetType() != scalarToProtoKind(ir.ScalarInt32) {
 		t.Fatalf("an integral key must be preserved, got %v", k.GetType())
 	}
 }
@@ -137,9 +139,9 @@ func TestProtoMapEntryName(t *testing.T) {
 // The entry must be nested inside the message that owns the field, or the
 // qualified type name does not resolve.
 func TestMessageNestsItsMapEntries(t *testing.T) {
-	ty := &Type{Name: "RenderResponse", Fields: []*Field{
-		{Name: "prompt", Type: TypeRef{Builtin: ScalarString}},
-		mapField("current", TypeRef{Builtin: ScalarString}),
+	ty := &ir.Type{Name: "RenderResponse", Fields: []*ir.Field{
+		{Name: "prompt", Type: ir.TypeRef{Builtin: ir.ScalarString}},
+		mapField("current", ir.TypeRef{Builtin: ir.ScalarString}),
 	}}
 	mp := renderProtoMessage(ty, "kgraph.v1")
 	if len(mp.NestedType) != 1 || mp.NestedType[0].GetName() != "CurrentEntry" {
@@ -162,17 +164,17 @@ func TestMessageNestsItsMapEntries(t *testing.T) {
 // proto3 cannot hold a map as a map value, so nesting is expressed by boxing
 // each inner map in a wrapper message. This must work to arbitrary depth.
 func TestArbitrarilyNestedMaps(t *testing.T) {
-	str := TypeRef{Builtin: ScalarString}
-	nest := func(depth int) TypeRef {
+	str := ir.TypeRef{Builtin: ir.ScalarString}
+	nest := func(depth int) ir.TypeRef {
 		ref := str
 		for range depth {
-			ref = TypeRef{Map: &MapType{KeyType: str, ValueType: ref}}
+			ref = ir.TypeRef{Map: &ir.MapType{KeyType: str, ValueType: ref}}
 		}
 		return ref
 	}
 	for _, depth := range []int{1, 2, 3, 5} {
 		t.Run(fmt.Sprintf("depth-%d", depth), func(t *testing.T) {
-			ty := &Type{Name: "Root", Fields: []*Field{{Name: "deep", Type: nest(depth)}}}
+			ty := &ir.Type{Name: "Root", Fields: []*ir.Field{{Name: "deep", Type: nest(depth)}}}
 			mp := renderProtoMessage(ty, "pkg.v1")
 			assertResolvable(t, mp, "pkg.v1", map[string]bool{})
 
@@ -189,10 +191,10 @@ func TestArbitrarilyNestedMaps(t *testing.T) {
 }
 
 func TestNestedMapOfMessages(t *testing.T) {
-	str := TypeRef{Builtin: ScalarString}
-	inner := TypeRef{Map: &MapType{KeyType: str, ValueType: TypeRef{Named: "Thing"}}}
-	ty := &Type{Name: "Root", Fields: []*Field{
-		{Name: "by_group", Type: TypeRef{Map: &MapType{KeyType: str, ValueType: inner}}}}}
+	str := ir.TypeRef{Builtin: ir.ScalarString}
+	inner := ir.TypeRef{Map: &ir.MapType{KeyType: str, ValueType: ir.TypeRef{Named: "Thing"}}}
+	ty := &ir.Type{Name: "Root", Fields: []*ir.Field{
+		{Name: "by_group", Type: ir.TypeRef{Map: &ir.MapType{KeyType: str, ValueType: inner}}}}}
 	mp := renderProtoMessage(ty, "pkg.v1")
 	assertResolvable(t, mp, "pkg.v1", map[string]bool{"pkg.v1.Thing": true})
 }
@@ -267,11 +269,11 @@ func keysOf(m map[string]bool) []string {
 // build. renderProtoEnum prefixes the descriptor spelling to prevent that; every
 // other surface keeps the bare name, and EnumValueByExternalName bridges them.
 func TestProtoEnumValueNamesArePrefixedToAvoidCollision(t *testing.T) {
-	in := &Type{Name: "InputStatus", Enum: []EnumValue{{Name: "PENDING"}, {Name: "DONE", Number: 1}}}
-	out := &Type{Name: "OutputStatus", Enum: []EnumValue{{Name: "PENDING"}, {Name: "FAILED", Number: 1}}}
+	in := &ir.Type{Name: "InputStatus", Enum: []ir.EnumValue{{Name: "PENDING"}, {Name: "DONE", Number: 1}}}
+	out := &ir.Type{Name: "OutputStatus", Enum: []ir.EnumValue{{Name: "PENDING"}, {Name: "FAILED", Number: 1}}}
 
 	seen := map[string]bool{}
-	for _, ty := range []*Type{in, out} {
+	for _, ty := range []*ir.Type{in, out} {
 		for _, ev := range renderProtoEnum(ty).Value {
 			if seen[ev.GetName()] {
 				t.Fatalf("duplicate enum value name %q across two enums", ev.GetName())

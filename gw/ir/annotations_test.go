@@ -125,43 +125,6 @@ func TestOpenAPIAnnotations_ToGraphQLSDL(t *testing.T) {
 	}
 }
 
-// TestProtoAnnotations_RoundTrip: a proto `@gql` comment is ingested into
-// IR, re-emitted into the proto SDL view, and surfaces as a GraphQL
-// directive.
-func TestProtoAnnotations_RoundTrip(t *testing.T) {
-	// Drive through the OpenAPI→proto render path for SourceCodeInfo,
-	// reusing the proto egress; ingest is covered by the gat test. Here
-	// assert the IR→proto comment emission directly.
-	svc := &Service{
-		Namespace:   "svc",
-		Version:     "v1",
-		ServiceName: "S",
-		OriginKind:  KindOpenAPI,
-		Operations: []*Operation{{
-			Name:        "doThing",
-			Kind:        OpMutation,
-			Annotations: []Annotation{{Name: "hasRole", Args: []AnnotationArg{{Name: "role", Kind: AnnIdent, Value: "ADMIN"}}}},
-		}},
-	}
-	fds, err := RenderProtoFiles([]*Service{svc})
-	if err != nil {
-		t.Fatalf("RenderProtoFiles: %v", err)
-	}
-	sci := fds.File[0].GetSourceCodeInfo()
-	if sci == nil {
-		t.Fatal("no SourceCodeInfo")
-	}
-	found := false
-	for _, loc := range sci.GetLocation() {
-		if strings.Contains(loc.GetLeadingComments(), "@gql hasRole(role: ADMIN)") {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("proto comment missing @gql: %+v", sci.GetLocation())
-	}
-}
-
 // TestAnnotations_OpenAPIEgress: cross-kind OpenAPI render carries
 // annotations back out as the x-gwag-annotations extension.
 func TestAnnotations_OpenAPIEgress(t *testing.T) {

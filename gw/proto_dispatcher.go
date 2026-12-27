@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // protoDispatcher implements ir.Dispatcher for one proto-pool RPC.
@@ -426,7 +427,7 @@ func materializeUploadFieldsInto(ctx context.Context, args map[string]any, desc 
 		}
 		switch fd.Kind() {
 		case protoreflect.BytesKind:
-			if !ir.IsUploadField(fd) {
+			if !irproto.IsUploadField(fd) {
 				continue
 			}
 			up, ok := v.(*Upload)

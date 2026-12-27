@@ -18,6 +18,7 @@ import (
 
 	"github.com/iodesystems/gwag/v2/gw/internal/protocodec"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // ProtoFile compiles the .proto file at path, dials target as the
@@ -69,7 +70,7 @@ func ProtoSource(entry string, body []byte, imports map[string][]byte, target st
 // ServiceRegistration values with proto dispatchers wired to a single
 // shared *grpc.ClientConn. Caller passes the result to gat.New.
 func registrationsForProto(fd protoreflect.FileDescriptor, target string) ([]ServiceRegistration, error) {
-	services := ir.IngestProto(fd)
+	services := irproto.IngestProto(fd)
 	if len(services) == 0 {
 		return nil, fmt.Errorf("gat: %s declares no services", fd.Path())
 	}

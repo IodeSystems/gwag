@@ -38,6 +38,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // bindPlan is one operation's proto-to-input wiring: the parameter
@@ -88,7 +89,7 @@ func isBoxField(fd protoreflect.FieldDescriptor) bool {
 	if fd.IsMap() {
 		md = fd.MapValue().Message()
 	}
-	return md != nil && (ir.IsListRow(md) || ir.IsMapValueBox(md))
+	return md != nil && (irproto.IsListRow(md) || irproto.IsMapValueBox(md))
 }
 
 // buildBindPlan pairs an operation's proto input message with the Go

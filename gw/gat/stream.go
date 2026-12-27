@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // streamOp is one streaming operation, from RegisterSSE or Subscribe.
@@ -243,7 +244,7 @@ func connectStream(g *Gateway, s *streamOp, md protoreflect.MethodDescriptor, pr
 				}
 				// The union renders as a oneof message; select the
 				// member for this event's type.
-				body = map[string]any{ir.ProtoUnionFieldName(e.schema): v}
+				body = map[string]any{irproto.ProtoUnionFieldName(e.schema): v}
 			}
 			msg := dynamicpb.NewMessage(out)
 			if err := jsonToDynamic(body, msg); err != nil {

@@ -18,6 +18,7 @@ import (
 
 	"github.com/iodesystems/gwag/v2/gw/internal/protocodec"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // HandleMux is the minimal mux surface RegisterGRPC writes to. Stdlib
@@ -54,7 +55,7 @@ func RegisterGRPC(mux HandleMux, g *Gateway, prefix string) error {
 	if !g.built {
 		return fmt.Errorf("gat: RegisterHuma must be called before RegisterGRPC")
 	}
-	fds, err := ir.RenderProtoFiles(g.services)
+	fds, err := irproto.RenderProtoFiles(g.services)
 	if err != nil {
 		return fmt.Errorf("gat: render proto files: %w", err)
 	}

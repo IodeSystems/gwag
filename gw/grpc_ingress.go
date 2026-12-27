@@ -21,6 +21,7 @@ import (
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/internal/protocodec"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // gRPC ingress runs on gat's (gat.SetGRPCRoutes): gat owns the
@@ -59,7 +60,7 @@ var noRouteInfo = &grpcRouteInfo{}
 //
 // After the proto walk, a second pass synthesizes routes for
 // non-proto slots (slotKindOpenAPI, slotKindGraphQL) from
-// `ir.RenderProtoFiles` so a gRPC client can reach OpenAPI- or
+// `irproto.RenderProtoFiles` so a gRPC client can reach OpenAPI- or
 // GraphQL-registered ops too. Synthesized routes go through the
 // canonical-args dispatcher (slower than the proto-on-proto fast
 // path; fine for cross-kind which won't be hot).
@@ -175,7 +176,7 @@ func (g *Gateway) rebuildGRPCIngressLocked() error {
 	}
 
 	// Cross-kind second pass: synthesize routes for openapi /
-	// graphql slots via ir.RenderProtoFiles. The dispatcher
+	// graphql slots via irproto.RenderProtoFiles. The dispatcher
 	// already includes backpressureMiddleware (see
 	// openapi_register / graphql_register) so the route carries no
 	// backpressure of its own.
@@ -214,7 +215,7 @@ func grpcUnaryRoute(md protoreflect.MethodDescriptor, h Handler, info *grpcRoute
 }
 
 // addCanonicalArgsGRPCRoutesLocked synthesizes input/output
-// MessageDescriptors per non-proto service via ir.RenderProtoFiles
+// MessageDescriptors per non-proto service via irproto.RenderProtoFiles
 // and emits routes that bridge dynamicpb ↔ canonical-args
 // dispatcher: messageToMap on the input → ir.Dispatcher.Dispatch
 // → argsToMessage onto the synthesized response message (which has
@@ -226,7 +227,7 @@ func grpcUnaryRoute(md protoreflect.MethodDescriptor, h Handler, info *grpcRoute
 // holds g.mu.
 func (g *Gateway) addCanonicalArgsGRPCRoutesLocked(add func(gat.GRPCRoute), key poolKey, services []*ir.Service, streams bool) {
 	for _, svc := range services {
-		fds, err := ir.RenderProtoFiles([]*ir.Service{svc})
+		fds, err := irproto.RenderProtoFiles([]*ir.Service{svc})
 		if err != nil || fds == nil || len(fds.File) == 0 {
 			continue
 		}

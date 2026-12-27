@@ -1,7 +1,9 @@
-package ir
+package irproto
 
 import (
 	"testing"
+
+	"github.com/iodesystems/gwag/v2/gw/ir"
 
 	authv1 "github.com/iodesystems/gwag/v2/examples/auth/gen/auth/v1"
 	userv1 "github.com/iodesystems/gwag/v2/examples/auth/gen/user/v1"
@@ -28,12 +30,12 @@ func TestProtoRoundtrip(t *testing.T) {
 		t.Fatalf("Operations = %d, want 3", got)
 	}
 	wantOps := map[string]struct {
-		kind            OpKind
+		kind            ir.OpKind
 		streamingClient bool
 	}{
-		"Hello":     {OpQuery, false},
-		"Greetings": {OpSubscription, false},
-		"Echo":      {OpSubscription, true}, // bidi: server-streaming + client-streaming
+		"Hello":     {ir.OpQuery, false},
+		"Greetings": {ir.OpSubscription, false},
+		"Echo":      {ir.OpSubscription, true}, // bidi: server-streaming + client-streaming
 	}
 	for _, op := range svc.Operations {
 		want, ok := wantOps[op.Name]
@@ -47,7 +49,7 @@ func TestProtoRoundtrip(t *testing.T) {
 		if op.StreamingClient != want.streamingClient {
 			t.Errorf("op %s StreamingClient = %v, want %v", op.Name, op.StreamingClient, want.streamingClient)
 		}
-		if op.OriginKind != KindProto {
+		if op.OriginKind != ir.KindProto {
 			t.Errorf("op %s OriginKind = %v, want KindProto", op.Name, op.OriginKind)
 		}
 	}
@@ -69,7 +71,7 @@ func TestProtoRoundtrip(t *testing.T) {
 	// path lands in the output. The shortcut returns the source
 	// FileDescriptorProto — so the file count + name match the
 	// source.
-	fds, err := RenderProtoFiles([]*Service{svc})
+	fds, err := RenderProtoFiles([]*ir.Service{svc})
 	if err != nil {
 		t.Fatalf("RenderProtoFiles: %v", err)
 	}
@@ -116,7 +118,7 @@ func TestProtoIngestFieldDetails(t *testing.T) {
 			if f.ProtoNumber != 1 {
 				t.Errorf("greeting.greeting ProtoNumber = %d, want 1", f.ProtoNumber)
 			}
-			if f.Type.Builtin != ScalarString {
+			if f.Type.Builtin != ir.ScalarString {
 				t.Errorf("greeting.greeting Type.Builtin = %v, want ScalarString", f.Type.Builtin)
 			}
 		case "for_name":

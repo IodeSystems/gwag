@@ -1,6 +1,7 @@
-package ir
+package irproto
 
 import (
+	"github.com/iodesystems/gwag/v2/gw/ir"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
@@ -29,7 +30,7 @@ const uploadExtensionFullName = "gwag.upload.v1.upload"
 // values.
 //
 // Stability: stable
-func IngestProto(fd protoreflect.FileDescriptor) []*Service {
+func IngestProto(fd protoreflect.FileDescriptor) []*ir.Service {
 	fileProto := protodesc.ToFileDescriptorProto(fd)
 
 	// Build the Type registry. Per-file messages first, then walk
@@ -38,21 +39,21 @@ func IngestProto(fd protoreflect.FileDescriptor) []*Service {
 	// available — necessary for the IR-driven type-builder wiring
 	// to resolve cross-file refs without falling back to the
 	// descriptor graph.
-	types := map[string]*Type{}
+	types := map[string]*ir.Type{}
 	walkMessages(fd.Messages(), types)
 	walkEnums(fd.Enums(), types)
 	walkImports(fd, types, map[string]bool{string(fd.Path()): true})
 
-	out := []*Service{}
+	out := []*ir.Service{}
 	services := fd.Services()
 	for i := 0; i < services.Len(); i++ {
 		sd := services.Get(i)
-		svc := &Service{
+		svc := &ir.Service{
 			Description: stringFromComments(sd),
 			ServiceName: string(sd.Name()),
-			Operations:  []*Operation{},
+			Operations:  []*ir.Operation{},
 			Types:       types,
-			OriginKind:  KindProto,
+			OriginKind:  ir.KindProto,
 			Origin:      fileProto,
 		}
 		methods := sd.Methods()
@@ -65,7 +66,7 @@ func IngestProto(fd protoreflect.FileDescriptor) []*Service {
 	return out
 }
 
-func ingestProtoMethod(md protoreflect.MethodDescriptor, fileProto *descriptorpb.FileDescriptorProto) *Operation {
+func ingestProtoMethod(md protoreflect.MethodDescriptor, fileProto *descriptorpb.FileDescriptorProto) *ir.Operation {
 	// Find the matching MethodDescriptorProto so we can stash it as
 	// Origin. Linear-scan is fine — services rarely have hundreds
 	// of methods.
@@ -82,19 +83,19 @@ func ingestProtoMethod(md protoreflect.MethodDescriptor, fileProto *descriptorpb
 		}
 	}
 
-	desc, ref, anns := splitMeta(stringFromComments(md))
-	op := &Operation{
+	desc, ref, anns := ir.SplitProtoMeta(stringFromComments(md))
+	op := &ir.Operation{
 		Name:            string(md.Name()),
 		Description:     desc,
 		Ref:             ref,
 		Annotations:     anns,
 		StreamingClient: md.IsStreamingClient(),
-		OriginKind:      KindProto,
+		OriginKind:      ir.KindProto,
 		Origin:          methodProto,
 		Output:          messageRef(md.Output()),
 	}
 	if md.IsStreamingServer() {
-		op.Kind = OpSubscription
+		op.Kind = ir.OpSubscription
 	} else {
 		// Proto unary RPCs are reads-or-writes ambiguously; default
 		// to OpQuery and let mutating semantics carry through the
@@ -102,7 +103,7 @@ func ingestProtoMethod(md protoreflect.MethodDescriptor, fileProto *descriptorpb
 		// proto methods as mutations under OpenAPI (POST) and
 		// queries under GraphQL — operators can override per-method
 		// in a future pass.
-		op.Kind = OpQuery
+		op.Kind = ir.OpQuery
 	}
 
 	// Distill the input message's fields into Args. Lets cross-
@@ -115,7 +116,7 @@ func ingestProtoMethod(md protoreflect.MethodDescriptor, fileProto *descriptorpb
 		// Same shape as the field on the message: a repeated field is
 		// a list arg, a map field the JSON scalar.
 		pf := ingestProtoField(f)
-		op.Args = append(op.Args, &Arg{
+		op.Args = append(op.Args, &ir.Arg{
 			Name:         string(f.Name()),
 			Type:         pf.Type,
 			Repeated:     pf.Repeated,
@@ -133,7 +134,7 @@ func ingestProtoMethod(md protoreflect.MethodDescriptor, fileProto *descriptorpb
 // well-known imports (e.g. google/protobuf/descriptor.proto)
 // register their Messages too — harmless, since the type-builder
 // only materialises types that are actually referenced.
-func walkImports(fd protoreflect.FileDescriptor, dst map[string]*Type, visited map[string]bool) {
+func walkImports(fd protoreflect.FileDescriptor, dst map[string]*ir.Type, visited map[string]bool) {
 	imports := fd.Imports()
 	for i := 0; i < imports.Len(); i++ {
 		imp := imports.Get(i)
@@ -148,21 +149,21 @@ func walkImports(fd protoreflect.FileDescriptor, dst map[string]*Type, visited m
 	}
 }
 
-func walkMessages(ms protoreflect.MessageDescriptors, dst map[string]*Type) {
+func walkMessages(ms protoreflect.MessageDescriptors, dst map[string]*ir.Type) {
 	for i := 0; i < ms.Len(); i++ {
 		md := ms.Get(i)
 		full := string(md.FullName())
 		if _, ok := dst[full]; ok {
 			continue
 		}
-		desc, ref, anns := splitMeta(stringFromComments(md))
-		t := &Type{
+		desc, ref, anns := ir.SplitProtoMeta(stringFromComments(md))
+		t := &ir.Type{
 			Name:        full,
-			TypeKind:    TypeObject,
+			TypeKind:    ir.TypeObject,
 			Description: desc,
 			Ref:         ref,
 			Annotations: anns,
-			OriginKind:  KindProto,
+			OriginKind:  ir.KindProto,
 		}
 		// Pre-register so recursive references resolve.
 		dst[full] = t
@@ -180,26 +181,26 @@ func walkMessages(ms protoreflect.MessageDescriptors, dst map[string]*Type) {
 	}
 }
 
-func walkEnums(es protoreflect.EnumDescriptors, dst map[string]*Type) {
+func walkEnums(es protoreflect.EnumDescriptors, dst map[string]*ir.Type) {
 	for i := 0; i < es.Len(); i++ {
 		ed := es.Get(i)
 		full := string(ed.FullName())
 		if _, ok := dst[full]; ok {
 			continue
 		}
-		desc, ref, anns := splitMeta(stringFromComments(ed))
-		t := &Type{
+		desc, ref, anns := ir.SplitProtoMeta(stringFromComments(ed))
+		t := &ir.Type{
 			Name:        full,
-			TypeKind:    TypeEnum,
+			TypeKind:    ir.TypeEnum,
 			Description: desc,
 			Ref:         ref,
 			Annotations: anns,
-			OriginKind:  KindProto,
+			OriginKind:  ir.KindProto,
 		}
 		values := ed.Values()
 		for j := 0; j < values.Len(); j++ {
 			v := values.Get(j)
-			t.Enum = append(t.Enum, EnumValue{
+			t.Enum = append(t.Enum, ir.EnumValue{
 				Name:        string(v.Name()),
 				Number:      int32(v.Number()),
 				Description: stringFromComments(v),
@@ -209,9 +210,9 @@ func walkEnums(es protoreflect.EnumDescriptors, dst map[string]*Type) {
 	}
 }
 
-func ingestProtoField(f protoreflect.FieldDescriptor) *Field {
-	desc, ref, anns := splitMeta(stringFromComments(f))
-	out := &Field{
+func ingestProtoField(f protoreflect.FieldDescriptor) *ir.Field {
+	desc, ref, anns := ir.SplitProtoMeta(stringFromComments(f))
+	out := &ir.Field{
 		Name:        string(f.Name()),
 		JSONName:    f.JSONName(),
 		Description: desc,
@@ -225,7 +226,7 @@ func ingestProtoField(f protoreflect.FieldDescriptor) *Field {
 		out.OneofIndex = int32(oneof.Index())
 	}
 	if f.IsMap() {
-		out.Type = TypeRef{Map: &MapType{
+		out.Type = ir.TypeRef{Map: &ir.MapType{
 			KeyType:   fieldTypeRef(f.MapKey()),
 			ValueType: fieldTypeRef(f.MapValue()),
 		}}
@@ -242,39 +243,39 @@ func ingestProtoField(f protoreflect.FieldDescriptor) *Field {
 
 // fieldTypeRef returns a TypeRef for a single proto field's type
 // (ignoring repeated / map wrapping — callers handle those).
-func fieldTypeRef(f protoreflect.FieldDescriptor) TypeRef {
+func fieldTypeRef(f protoreflect.FieldDescriptor) ir.TypeRef {
 	switch f.Kind() {
 	case protoreflect.MessageKind, protoreflect.GroupKind:
-		return TypeRef{Named: string(f.Message().FullName())}
+		return ir.TypeRef{Named: string(f.Message().FullName())}
 	case protoreflect.EnumKind:
-		return TypeRef{Named: string(f.Enum().FullName())}
+		return ir.TypeRef{Named: string(f.Enum().FullName())}
 	case protoreflect.BoolKind:
-		return TypeRef{Builtin: ScalarBool}
+		return ir.TypeRef{Builtin: ir.ScalarBool}
 	case protoreflect.StringKind:
-		return TypeRef{Builtin: ScalarString}
+		return ir.TypeRef{Builtin: ir.ScalarString}
 	case protoreflect.BytesKind:
 		if IsUploadField(f) {
-			return TypeRef{Builtin: ScalarUpload}
+			return ir.TypeRef{Builtin: ir.ScalarUpload}
 		}
-		return TypeRef{Builtin: ScalarBytes}
+		return ir.TypeRef{Builtin: ir.ScalarBytes}
 	case protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind:
-		return TypeRef{Builtin: ScalarInt32}
+		return ir.TypeRef{Builtin: ir.ScalarInt32}
 	case protoreflect.Uint32Kind, protoreflect.Fixed32Kind:
-		return TypeRef{Builtin: ScalarUInt32}
+		return ir.TypeRef{Builtin: ir.ScalarUInt32}
 	case protoreflect.Int64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind:
-		return TypeRef{Builtin: ScalarInt64}
+		return ir.TypeRef{Builtin: ir.ScalarInt64}
 	case protoreflect.Uint64Kind, protoreflect.Fixed64Kind:
-		return TypeRef{Builtin: ScalarUInt64}
+		return ir.TypeRef{Builtin: ir.ScalarUInt64}
 	case protoreflect.FloatKind:
-		return TypeRef{Builtin: ScalarFloat}
+		return ir.TypeRef{Builtin: ir.ScalarFloat}
 	case protoreflect.DoubleKind:
-		return TypeRef{Builtin: ScalarDouble}
+		return ir.TypeRef{Builtin: ir.ScalarDouble}
 	}
-	return TypeRef{Builtin: ScalarString}
+	return ir.TypeRef{Builtin: ir.ScalarString}
 }
 
-func messageRef(md protoreflect.MessageDescriptor) *TypeRef {
-	r := TypeRef{Named: string(md.FullName())}
+func messageRef(md protoreflect.MessageDescriptor) *ir.TypeRef {
+	r := ir.TypeRef{Named: string(md.FullName())}
 	return &r
 }
 

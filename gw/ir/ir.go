@@ -25,6 +25,8 @@
 // patterns, GraphQL's directives). When in doubt, add it.
 package ir
 
+import "sort"
+
 // Kind classifies an entity's source format. Used to decide whether
 // the same-kind renderer's Origin shortcut applies.
 //
@@ -481,6 +483,23 @@ const (
 	ScalarTimestamp // proto google.protobuf.Timestamp / openapi format=date-time
 	ScalarUpload    // file upload; OpenAPI string/format:binary in multipart/form-data
 )
+
+// SortedTypes returns s.Types sorted by name, so renderers produce
+// the same output whatever the map order.
+//
+// Stability: experimental
+func (s *Service) SortedTypes() []*Type {
+	keys := make([]string, 0, len(s.Types))
+	for k := range s.Types {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]*Type, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, s.Types[k])
+	}
+	return out
+}
 
 // FlatOperations returns Service.Operations plus every operation
 // transitively contained in Service.Groups, with each grouped op's

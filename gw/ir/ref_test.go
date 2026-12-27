@@ -3,8 +3,6 @@ package ir
 import (
 	"strings"
 	"testing"
-
-	"github.com/getkin/kin-openapi/openapi3"
 )
 
 func TestSplitRef(t *testing.T) {
@@ -71,60 +69,6 @@ const openapiSpecWithRef = `{
     }
   }
 }`
-
-// TestOpenAPIRefCarriage: an OpenAPI x-ref extension is captured into
-// IR.Ref and re-emitted both as a GraphQL @ref doc line and as a proto
-// method leading comment (SourceCodeInfo).
-func TestOpenAPIRefCarriage(t *testing.T) {
-	loader := openapi3.NewLoader()
-	doc, err := loader.LoadFromData([]byte(openapiSpecWithRef))
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	svc := IngestOpenAPI(doc)
-	svc.Namespace = "pets"
-	svc.Version = "v1"
-	svc.ServiceName = "PetsService"
-
-	var op *Operation
-	for _, o := range svc.Operations {
-		if o.Name == "listPets" {
-			op = o
-		}
-	}
-	if op == nil {
-		t.Fatal("listPets op missing")
-	}
-	if op.Ref != "server/main.go:listPets" {
-		t.Fatalf("op.Ref = %q", op.Ref)
-	}
-
-	// GraphQL emit: the served SDL is the runtime schema printed via
-	// PrintSchemaSDL.
-	sdl := runtimeSDL(t, svc)
-	if !strings.Contains(sdl, "@ref server/main.go:listPets") {
-		t.Errorf("SDL missing @ref marker\n--- SDL ---\n%s", sdl)
-	}
-
-	// Proto emit: leading comment on the synthesized method.
-	fds, err := RenderProtoFiles([]*Service{svc})
-	if err != nil {
-		t.Fatalf("RenderProtoFiles: %v", err)
-	}
-	sci := fds.File[0].GetSourceCodeInfo()
-	if sci == nil {
-		t.Fatal("no SourceCodeInfo on rendered proto")
-	}
-	found := false
-	for _, loc := range sci.GetLocation() {
-		if strings.Contains(loc.GetLeadingComments(), "@ref server/main.go:listPets") {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("proto SourceCodeInfo missing @ref leading comment: %+v", sci.GetLocation())
-	}
-}
 
 const graphqlIntrospectionWithRef = `{
   "__schema": {

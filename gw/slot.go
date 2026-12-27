@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // slotKind tags which registration form occupies a slot. Plan §4's
@@ -464,7 +465,7 @@ func (g *Gateway) bakeSlotIRLocked(s *slot) {
 		if s.proto == nil {
 			return
 		}
-		raw = ir.IngestProto(s.proto.file)
+		raw = irproto.IngestProto(s.proto.file)
 	case slotKindOpenAPI:
 		if s.openapi == nil {
 			return
@@ -484,7 +485,7 @@ func (g *Gateway) bakeSlotIRLocked(s *slot) {
 		if s.internalProto == nil {
 			return
 		}
-		raw = ir.IngestProto(s.internalProto.file)
+		raw = irproto.IngestProto(s.internalProto.file)
 	case slotKindMCP:
 		if s.mcp == nil {
 			return

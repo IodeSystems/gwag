@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 	"github.com/jhump/protoreflect/desc"
 	"github.com/jhump/protoreflect/desc/protoprint"
 	"google.golang.org/protobuf/proto"
@@ -67,7 +68,7 @@ func (g *Gateway) SchemaProtoHandler() http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		fds, err := ir.RenderProtoFiles(svcs)
+		fds, err := irproto.RenderProtoFiles(svcs)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

@@ -27,6 +27,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // --- input types under test ---------------------------------------------
@@ -414,7 +415,7 @@ func TestBindPlan_FormsForRealGatOperations(t *testing.T) {
 		t.Fatalf("RegisterHuma: %v", err)
 	}
 
-	fds, err := ir.RenderProtoFiles(g.services)
+	fds, err := irproto.RenderProtoFiles(g.services)
 	if err != nil {
 		t.Fatalf("RenderProtoFiles: %v", err)
 	}

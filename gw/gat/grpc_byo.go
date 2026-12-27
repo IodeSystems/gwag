@@ -50,7 +50,7 @@ func (g *Gateway) byoOps() map[string]*ir.Operation {
 }
 
 // protoProcKey is "<proto package>.<Service>/<method>" for op of an
-// OpenAPI-origin svc, as ir.RenderProtoFiles names it: package
+// OpenAPI-origin svc, as irproto.RenderProtoFiles names it: package
 // "<namespace>.<version>", service "Service" unless named.
 func protoProcKey(svc *ir.Service, op *ir.Operation) string {
 	pkg := svc.Namespace

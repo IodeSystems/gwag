@@ -1,8 +1,10 @@
-package ir
+package irproto
 
 import (
 	"strings"
 	"testing"
+
+	"github.com/iodesystems/gwag/v2/gw/ir"
 
 	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
 )
@@ -18,7 +20,7 @@ func TestProtoIngest_RenderOpenAPI(t *testing.T) {
 	svc.Namespace = "greeter"
 	svc.Version = "v1"
 
-	doc, err := RenderOpenAPI(svc)
+	doc, err := ir.RenderOpenAPI(svc)
 	if err != nil {
 		t.Fatalf("RenderOpenAPI: %v", err)
 	}
@@ -85,12 +87,12 @@ func TestProtoIngest_RenderOpenAPI(t *testing.T) {
 // with one Service and one method per OpenAPI operation.
 func TestOpenAPIIngest_RenderProto(t *testing.T) {
 	doc := loadOpenAPI(t)
-	svc := IngestOpenAPI(doc)
+	svc := ir.IngestOpenAPI(doc)
 	svc.Namespace = "petstore"
 	svc.Version = "v1"
 	svc.ServiceName = "PetstoreService"
 
-	fds, err := RenderProtoFiles([]*Service{svc})
+	fds, err := RenderProtoFiles([]*ir.Service{svc})
 	if err != nil {
 		t.Fatalf("RenderProtoFiles: %v", err)
 	}
@@ -133,4 +135,3 @@ func TestProtoIngest_RenderGraphQL(t *testing.T) {
 		}
 	}
 }
-

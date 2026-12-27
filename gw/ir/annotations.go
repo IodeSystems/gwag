@@ -302,11 +302,13 @@ func annotationsToExt(anns []Annotation) []any {
 	return out
 }
 
-// protoMetaComment builds the leading-comment body for a synthesized
+// ProtoMetaComment builds the leading-comment body for a synthesized
 // proto method/element from its `@ref` marker and `@gql` annotations,
 // one per line with a trailing newline (the shape protoprint expects).
 // Returns "" when there's nothing to carry.
-func protoMetaComment(ref string, anns []Annotation) string {
+//
+// Stability: experimental
+func ProtoMetaComment(ref string, anns []Annotation) string {
 	var lines []string
 	if ref != "" {
 		lines = append(lines, refMarker+" "+ref)
@@ -320,11 +322,13 @@ func protoMetaComment(ref string, anns []Annotation) string {
 	return strings.Join(lines, "\n") + "\n"
 }
 
-// splitMeta peels both the `@ref` marker and `@gql` annotation lines off
+// SplitProtoMeta peels both the `@ref` marker and `@gql` annotation lines off
 // a proto leading comment, returning the cleaned description plus the
 // extracted metadata. The single entry point proto ingest uses so the
 // per-descriptor sites stay one line.
-func splitMeta(comment string) (clean, ref string, anns []Annotation) {
+//
+// Stability: experimental
+func SplitProtoMeta(comment string) (clean, ref string, anns []Annotation) {
 	clean, ref = splitRef(comment)
 	clean, anns = splitGqlAnnotations(clean)
 	return clean, ref, anns

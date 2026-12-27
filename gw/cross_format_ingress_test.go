@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 
 	greeterv1 "github.com/iodesystems/gwag/v2/examples/multi/gen/greeter/v1"
-	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // TestCrossFormatIngressMatrix asserts the (ingress × source) matrix
@@ -109,7 +109,7 @@ func TestCrossFormatIngressMatrix(t *testing.T) {
 		}
 	})
 	t.Run("grpc_x_openapi", func(t *testing.T) {
-		// Synthesised gRPC route per ir.RenderProtoFiles(svc) for an
+		// Synthesised gRPC route per irproto.RenderProtoFiles(svc) for an
 		// openapi-origin service. Method output is the openapi inline
 		// response type directly (not the synthRequest wrapper) since
 		// the renderer points the method at the existing svc.Types
@@ -186,11 +186,11 @@ func TestCrossFormatIngressMatrix(t *testing.T) {
 		// (`Role_ADMIN`), deliberately: proto scopes enum VALUE names to
 		// the package, so two enums sharing a value would collide at
 		// files-registry build. Every non-proto surface speaks the bare
-		// name, and ir.EnumValueByExternalName is the documented bridge.
-		if got, want := string(roleEV.Name()), ir.ProtoEnumValueName("Role", "ADMIN"); got != want {
+		// name, and irproto.EnumValueByExternalName is the documented bridge.
+		if got, want := string(roleEV.Name()), irproto.ProtoEnumValueName("Role", "ADMIN"); got != want {
 			t.Fatalf("user[0].role descriptor name=%q want %q", got, want)
 		}
-		if ev := ir.EnumValueByExternalName(roleFd.Enum(), "ADMIN"); ev == nil {
+		if ev := irproto.EnumValueByExternalName(roleFd.Enum(), "ADMIN"); ev == nil {
 			t.Fatal(`external name "ADMIN" must resolve against the rendered descriptor`)
 		} else if ev.Number() != roleNum {
 			t.Fatalf("external lookup gave number %d, field holds %d", ev.Number(), roleNum)
@@ -201,7 +201,7 @@ func TestCrossFormatIngressMatrix(t *testing.T) {
 // synthMethodDescriptors returns the synthesised input/output
 // MessageDescriptors for one method on a non-proto slot. Mirrors
 // what rebuildGRPCIngressLocked does in its cross-kind second pass
-// — render the slot's IR via ir.RenderProtoFiles, hand the
+// — render the slot's IR via irproto.RenderProtoFiles, hand the
 // FileDescriptorSet to protodesc.NewFiles, then walk to the named
 // method. Used by the gRPC×{openapi,graphql} matrix cells so the
 // test can build dynamicpb input/output messages without hard-
@@ -214,7 +214,7 @@ func (f *crossFormatFixture) synthMethodDescriptors(t *testing.T, ns, ver, opNam
 	if slot == nil {
 		t.Fatalf("no slot for %s/%s", ns, ver)
 	}
-	fds, err := ir.RenderProtoFiles(slot.ir)
+	fds, err := irproto.RenderProtoFiles(slot.ir)
 	if err != nil {
 		t.Fatalf("RenderProtoFiles: %v", err)
 	}

@@ -123,34 +123,6 @@ func TestOpenAPIIngest_StreamedResponses(t *testing.T) {
 	}
 }
 
-func TestOpenAPIStream_Renders(t *testing.T) {
-	doc, svc := loadStreamSpec(t)
-	got, err := RenderOpenAPI(svc)
-	if err != nil || got != doc {
-		t.Fatalf("RenderOpenAPI is not the source doc: %v", err)
-	}
-	fds, err := RenderProtoFiles([]*Service{svc})
-	if err != nil {
-		t.Fatalf("RenderProtoFiles: %v", err)
-	}
-	streaming := map[string]bool{}
-	for _, f := range fds.File {
-		for _, s := range f.Service {
-			for _, m := range s.Method {
-				streaming[m.GetName()] = m.GetServerStreaming()
-			}
-		}
-	}
-	for _, name := range []string{"sseJSON", "sseRaw", "jsonl", "ndjson", "seq"} {
-		if !streaming[name] {
-			t.Errorf("%s: not a server-streaming rpc", name)
-		}
-	}
-	if streaming["both"] {
-		t.Errorf("both: rendered server-streaming")
-	}
-}
-
 func readAll(t *testing.T, s *OpenAPIStream, body string) []any {
 	t.Helper()
 	r := NewOpenAPIStreamReader(s, strings.NewReader(body))

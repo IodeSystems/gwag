@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // boxDescs renders a Region message holding a nested list (PointsRow)
@@ -29,7 +30,7 @@ func boxDescs(t *testing.T) (region, plain protoreflect.MessageDescriptor) {
 			}},
 		},
 	}
-	fds, err := ir.RenderProtoFiles([]*ir.Service{svc})
+	fds, err := irproto.RenderProtoFiles([]*ir.Service{svc})
 	if err != nil {
 		t.Fatal(err)
 	}

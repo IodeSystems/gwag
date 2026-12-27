@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // injectorKind identifies which constructor produced an InjectorRecord.
@@ -101,12 +102,12 @@ type injectorLanding struct {
 	// For Kind=="arg": Namespace, Version, Op, ArgName populated.
 	// For Kind=="field": Namespace, Version, TypeName, FieldName populated.
 	// For Kind=="header": HeaderName populated.
-	Namespace string
-	Version   string
-	Op        string
-	TypeName  string
-	FieldName string
-	ArgName   string
+	Namespace  string
+	Version    string
+	Op         string
+	TypeName   string
+	FieldName  string
+	ArgName    string
 	HeaderName string
 }
 
@@ -179,7 +180,7 @@ func (g *Gateway) collectIRRawLocked() ([]*ir.Service, error) {
 			if s.proto == nil {
 				continue
 			}
-			svcs := ir.IngestProto(s.proto.file)
+			svcs := irproto.IngestProto(s.proto.file)
 			for _, svc := range svcs {
 				svc.Namespace = k.namespace
 				svc.Version = k.version
@@ -211,7 +212,7 @@ func (g *Gateway) collectIRRawLocked() ([]*ir.Service, error) {
 			if s.internalProto == nil {
 				continue
 			}
-			svcs := ir.IngestProto(s.internalProto.file)
+			svcs := irproto.IngestProto(s.internalProto.file)
 			for _, svc := range svcs {
 				svc.Namespace = k.namespace
 				svc.Version = k.version

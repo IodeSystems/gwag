@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	"google.golang.org/protobuf/reflect/protodesc"
-	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // A list whose element is a list (OpenAPI array of array, GraphQL
@@ -121,46 +119,6 @@ func TestNestedList_OpenAPIExport(t *testing.T) {
 	}
 	if depth != 3 {
 		t.Errorf("cubes array depth = %d, want 3", depth)
-	}
-}
-
-func TestNestedList_ProtoExport(t *testing.T) {
-	fds, err := RenderProtoFiles([]*Service{nestedListService(t)})
-	if err != nil {
-		t.Fatalf("RenderProtoFiles: %v", err)
-	}
-	files, err := protodesc.NewFiles(fds)
-	if err != nil {
-		t.Fatalf("descriptor does not resolve: %v", err)
-	}
-	var found bool
-	files.RangeFiles(func(fd protoreflect.FileDescriptor) bool {
-		msgs := fd.Messages()
-		for i := 0; i < msgs.Len(); i++ {
-			if msgs.Get(i).Name() != "Region" {
-				continue
-			}
-			found = true
-			cubes := msgs.Get(i).Fields().ByName("cubes")
-			// cubes: repeated CubesRow; CubesRow.value: repeated ValueRow;
-			// ValueRow.value: repeated int.
-			row := cubes.Message()
-			if !cubes.IsList() || row == nil || row.Name() != "CubesRow" {
-				t.Fatalf("cubes = %v", cubes)
-			}
-			inner := row.Fields().ByName("value")
-			if !inner.IsList() || inner.Message() == nil {
-				t.Fatalf("CubesRow.value = %v", inner)
-			}
-			leaf := inner.Message().Fields().ByName("value")
-			if !leaf.IsList() || leaf.Message() != nil {
-				t.Fatalf("leaf = %v", leaf)
-			}
-		}
-		return true
-	})
-	if !found {
-		t.Fatal("Region message missing")
 	}
 }
 

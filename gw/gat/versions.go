@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
 
 // humaVersion is one RegisterHumaVersion call.
@@ -336,15 +337,15 @@ func deprecateProtoFile(fp *descriptorpb.FileDescriptorProto) *descriptorpb.File
 
 // renderProto renders services as a FileDescriptorSet, deprecated
 // ones (deps) with the deprecated option. Same files, order and
-// dedupe as ir.RenderProtoFiles(services).
+// dedupe as irproto.RenderProtoFiles(services).
 func renderProto(services []*ir.Service, deps map[*ir.Service]string) (*descriptorpb.FileDescriptorSet, error) {
 	if len(deps) == 0 {
-		return ir.RenderProtoFiles(services)
+		return irproto.RenderProtoFiles(services)
 	}
 	fds := &descriptorpb.FileDescriptorSet{}
 	seen := map[string]bool{}
 	for _, svc := range services {
-		one, err := ir.RenderProtoFiles([]*ir.Service{svc})
+		one, err := irproto.RenderProtoFiles([]*ir.Service{svc})
 		if err != nil {
 			return nil, err
 		}

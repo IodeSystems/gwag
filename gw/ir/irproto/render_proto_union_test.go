@@ -1,7 +1,9 @@
-package ir
+package irproto
 
 import (
 	"testing"
+
+	"github.com/iodesystems/gwag/v2/gw/ir"
 
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -11,13 +13,13 @@ import (
 // field naming the union resolves. Before, the descriptor set failed
 // to build ("demo.v1.AB" not found).
 func TestRenderProto_UnionAsOneof(t *testing.T) {
-	svc := &Service{Namespace: "demo", Version: "v1", OriginKind: KindOpenAPI, Types: map[string]*Type{
-		"SessionEvent": {Name: "SessionEvent", TypeKind: TypeObject, Fields: []*Field{{Name: "seq", Type: TypeRef{Builtin: ScalarInt64}}}},
-		"HTTPInfo":     {Name: "HTTPInfo", TypeKind: TypeObject, Fields: []*Field{{Name: "code", Type: TypeRef{Builtin: ScalarInt32}}}},
-		"AB":           {Name: "AB", TypeKind: TypeUnion, Variants: []string{"SessionEvent", "HTTPInfo"}},
-	}, Operations: []*Operation{{Name: "get", Kind: OpQuery, Output: &TypeRef{Named: "AB"}}}}
-	PopulateSchemaIDs(svc)
-	fds, err := RenderProtoFiles([]*Service{svc})
+	svc := &ir.Service{Namespace: "demo", Version: "v1", OriginKind: ir.KindOpenAPI, Types: map[string]*ir.Type{
+		"SessionEvent": {Name: "SessionEvent", TypeKind: ir.TypeObject, Fields: []*ir.Field{{Name: "seq", Type: ir.TypeRef{Builtin: ir.ScalarInt64}}}},
+		"HTTPInfo":     {Name: "HTTPInfo", TypeKind: ir.TypeObject, Fields: []*ir.Field{{Name: "code", Type: ir.TypeRef{Builtin: ir.ScalarInt32}}}},
+		"AB":           {Name: "AB", TypeKind: ir.TypeUnion, Variants: []string{"SessionEvent", "HTTPInfo"}},
+	}, Operations: []*ir.Operation{{Name: "get", Kind: ir.OpQuery, Output: &ir.TypeRef{Named: "AB"}}}}
+	ir.PopulateSchemaIDs(svc)
+	fds, err := RenderProtoFiles([]*ir.Service{svc})
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}

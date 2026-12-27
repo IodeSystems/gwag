@@ -47,7 +47,7 @@ func RenderOpenAPI(svc *Service) (*openapi3.T, error) {
 	}
 
 	// Components first so $ref resolution lines up.
-	for _, name := range stableTypeOrder(svc) {
+	for _, name := range svc.SortedTypes() {
 		t := svc.Types[name.Name]
 		if t == nil {
 			continue

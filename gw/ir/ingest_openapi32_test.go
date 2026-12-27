@@ -1,8 +1,6 @@
 package ir
 
 import (
-	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -110,47 +108,5 @@ func TestOpenAPIIngest_32Methods(t *testing.T) {
 	got := UnsupportedOpenAPIOperations(loadOpenAPI32(t))
 	if strings.Join(got, ",") != "HEAD /things/search,OPTIONS /other" {
 		t.Fatalf("UnsupportedOpenAPIOperations=%v", got)
-	}
-}
-
-// A cross-kind render into a 3.0 document has no Path Item field for
-// QUERY or custom methods; they go under x-additional-operations.
-// Proto render must accept the same ops.
-func TestOpenAPIRender_32MethodsCrossKind(t *testing.T) {
-	svc := IngestOpenAPI(loadOpenAPI32(t))
-	svc.Namespace, svc.Version = "q", "v1"
-	PopulateSchemaIDs(svc)
-
-	if _, err := RenderProtoFiles([]*Service{svc}); err != nil {
-		t.Fatalf("RenderProtoFiles: %v", err)
-	}
-
-	svc.OriginKind, svc.Origin = KindGraphQL, nil
-	doc, err := RenderOpenAPI(svc)
-	if err != nil {
-		t.Fatalf("RenderOpenAPI: %v", err)
-	}
-	item := doc.Paths.Value("/things/search")
-	if item == nil || item.Get == nil {
-		t.Fatalf("GET /things/search missing")
-	}
-	if item.Query != nil || len(item.AdditionalOperations) != 0 {
-		t.Fatalf("3.0 output carries 3.2 fields")
-	}
-	extra, _ := item.Extensions[xAdditionalOperations].(map[string]*openapi3.Operation)
-	for _, m := range []string{"QUERY", "PURGE", "LINK"} {
-		if extra[m] == nil {
-			t.Errorf("%s missing from %s: %v", m, xAdditionalOperations, extra)
-		}
-	}
-	if err := doc.Validate(context.Background()); err != nil {
-		t.Fatalf("rendered 3.0 doc invalid: %v", err)
-	}
-	b, err := json.Marshal(doc)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	if !strings.Contains(string(b), `"x-additional-operations":{`) {
-		t.Fatalf("marshalled doc lacks extension: %s", b)
 	}
 }
