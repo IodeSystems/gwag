@@ -9,7 +9,18 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+### Added
+- gat `Gateway.ProtoPresence(bool)` (experimental) and `irproto.RenderProtoFilesWith(svcs, irproto.RenderOptions{Presence: true})`: the rendered proto (`{prefix}/schema/proto`, the `grpcgat` ingress) marks every singular scalar and enum field of a synthesized message proto3 `optional`, so a gRPC client tells a field set to its zero value from one not set (a nullable 0, an enum's first value, a required field sent empty, a zero in an answer). Wire-compatible; generated client code changes (Go: pointer fields). Default off; proto-origin files are emitted as written.
+
+### Changed
+- OpenAPI ingest (`ir.IngestOpenAPI`, gwag and gat): an integer schema with `format: uint64`, or `minimum >= 0` and a `maximum` past int64, is unsigned 64-bit (`ir.ScalarUInt64`): a proto `uint64` field where it was `int64`. The GraphQL type stays `Long`, which now carries values up to 2^64-1 (a decimal string past int64). gat documents a Go `uint64` (and a 64-bit `uint`) with that `maximum`. Proto clients regenerate.
+- gat: a GraphQL call to an op whose input has no `default` tag, header or cookie parameter, `[]byte` or `json.RawMessage`, type with `UnmarshalJSON` / `UnmarshalText` (`time.Time` included), `any`, integer narrower than 64 bits other than `int32`, unsigned integer or Resolver binds by gat's own rules again, not huma's pipeline (25-row create in process: about 280 µs back to 70 µs). Over gRPC only when the op also has no required field or parameter and no embedded struct; huma makes a body field without `omitempty` required, so most gRPC body ops keep the pipeline. The conformance suites run with it on and off. Docs: [`docs/gat.md`](./docs/gat.md).
+
 ### Fixed
+- gat: an op registered on a `huma.Group` with an empty path (the group's prefix is its path) bound by gat's own rules on GraphQL and gRPC (no `default` tags, no header parameters); it runs huma's pipeline like every other op.
+- gat: an integer answer above 2^53 (int64, a map value, a list item) came back rounded over GraphQL (the answer was decoded to float64). It is exact.
+- gat: a `uint64` answer above 2^63-1 was a negative `Long` over GraphQL and a 500 over gRPC. It is exact on both.
+- gat over gRPC: an answer with a JSON value (`json.RawMessage`, `any`) was a 500 (`invalid value for string field`); it is the value's JSON text, as on input. An enum answer was dropped (protojson discarded the unprefixed name); it is sent.
 - Cluster: a replica raise that met a transient JetStream error (placement briefly seeing a peer offline, an unreadable evacuation record) is retried after 250 ms, doubling to 5 s, instead of at the next peer refresh (10 s), so buckets and event streams no longer sit below the policy that long.
 
 ## v2.13.0 — 2026-12-27

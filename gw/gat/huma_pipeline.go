@@ -70,15 +70,26 @@ func (a *teeAdapter) Handle(op *huma.Operation, handler func(huma.Context)) {
 	a.Adapter.Handle(op, handler)
 }
 
-// teeable reports whether gat can register op through a teeAPI. huma
-// accepts an op without a path only on a *huma.Group with a prefix, and
-// detects that by type, which a wrapper hides.
+// teeable reports whether gat can register op through a teeAPI: all but
+// an op without a path off a *huma.Group, which huma refuses itself.
 func teeable(api huma.API, op huma.Operation) bool {
 	if op.Path != "" {
 		return true
 	}
 	_, isGroup := api.(*huma.Group)
-	return !isGroup
+	return isGroup
+}
+
+// on is the API to register op on. huma accepts an op without a path
+// only on a *huma.Group with a prefix, and detects that by type, which
+// the tee hides: such an op goes through a group with one empty prefix
+// around the tee, which changes nothing (the real group's prefixes,
+// modifiers, middlewares and transformers apply beneath it).
+func (t *teeAPI) on(op huma.Operation) huma.API {
+	if op.Path == "" {
+		return huma.NewGroup(t, "")
+	}
+	return t
 }
 
 // pipelineSlot carries one in-process call through huma's closure: the
@@ -437,7 +448,13 @@ type pipelineState struct {
 	pipelineOp   *huma.Operation
 	planOnce     sync.Once
 	pipelinePlan *pipelinePlan
+	// fast: the op binds by gat's rules instead (fast_bind.go);
+	// fastGRPC: over gRPC too.
+	fast, fastGRPC bool
 }
+
+// usePipeline reports whether an in-process call runs huma's pipeline.
+func (st *pipelineState) usePipeline() bool { return st.pipeline != nil && !st.fast }
 
 // argsBySchema returns v reshaped to what the op's schema says a REST
 // client sends. Maps and slices are copied, not changed: the arguments

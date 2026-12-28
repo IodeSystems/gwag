@@ -29,6 +29,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
@@ -78,6 +79,10 @@ type encodeField struct {
 	// sub is set for message-kinded fields: the plan for the nested
 	// Go type. Built at mount time, so recursion cost is paid once.
 	sub *encodePlan
+	// keepZero: a zero value is set, not skipped. The field has proto3
+	// presence (gat ProtoPresence) and its Go field is not omitempty,
+	// so REST sends the zero.
+	keepZero bool
 }
 
 var (
@@ -138,6 +143,10 @@ func planStruct(t reflect.Type, md protoreflect.MessageDescriptor, depth int) (*
 			return nil, fmt.Errorf("field %s has a custom marshaler", fd.Name())
 		}
 		ef := encodeField{index: idx, fd: fd}
+		if fd.HasPresence() && fd.ContainingOneof() != nil && fd.ContainingOneof().IsSynthetic() {
+			_, opts, _ := strings.Cut(t.FieldByIndex(idx).Tag.Get("json"), ",")
+			ef.keepZero = !slices.Contains(strings.Split(opts, ","), "omitempty")
+		}
 
 		elem := ft
 		if fd.IsList() {
@@ -345,8 +354,8 @@ func setEncoded(msg protoreflect.Message, ef encodeField, src reflect.Value) err
 	// Proto3 scalars have no presence: a zero value is indistinguishable
 	// from unset on the wire either way, so skipping the Set keeps the
 	// message identical to what protojson produced from `omitempty`
-	// output while avoiding pointless work.
-	if src.IsZero() {
+	// output while avoiding pointless work. With presence it is sent.
+	if src.IsZero() && !ef.keepZero {
 		return nil
 	}
 	pv, err := goToProtoScalar(ef.fd, src)

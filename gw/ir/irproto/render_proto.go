@@ -5,6 +5,7 @@ import (
 	"github.com/iodesystems/gwag/v2/gw/ir"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
 )
@@ -31,6 +32,26 @@ import (
 //
 // Stability: stable
 func RenderProtoFiles(svcs []*ir.Service) (*descriptorpb.FileDescriptorSet, error) {
+	return RenderProtoFilesWith(svcs, RenderOptions{})
+}
+
+// RenderOptions tweaks RenderProtoFilesWith. The zero value renders as
+// RenderProtoFiles.
+//
+// Stability: experimental
+type RenderOptions struct {
+	// Presence marks every singular scalar and enum field of a
+	// synthesized message (a non-proto origin) proto3 `optional`, so a
+	// field set to its zero value is told from one not set, as in the
+	// JSON it came from. Wire-compatible; generated code changes (Go:
+	// a pointer field). A proto-origin file is emitted as written.
+	Presence bool
+}
+
+// RenderProtoFilesWith is RenderProtoFiles with opts.
+//
+// Stability: experimental
+func RenderProtoFilesWith(svcs []*ir.Service, opts RenderOptions) (*descriptorpb.FileDescriptorSet, error) {
 	fds := &descriptorpb.FileDescriptorSet{}
 	seen := map[string]bool{} // dedupe by file path
 
@@ -42,6 +63,12 @@ func RenderProtoFiles(svcs []*ir.Service) (*descriptorpb.FileDescriptorSet, erro
 		if fp == nil {
 			continue
 		}
+		if opts.Presence && !(svc.OriginKind == ir.KindProto && fp == svc.Origin) {
+			fp = proto.Clone(fp).(*descriptorpb.FileDescriptorProto)
+			for _, m := range fp.MessageType {
+				addPresence(m)
+			}
+		}
 		path := fp.GetName()
 		if seen[path] {
 			continue
@@ -50,6 +77,55 @@ func RenderProtoFiles(svcs []*ir.Service) (*descriptorpb.FileDescriptorSet, erro
 		fds.File = append(fds.File, fp)
 	}
 	return fds, nil
+}
+
+// addPresence marks m's singular non-message fields outside a oneof
+// proto3 optional, each in its synthetic oneof `_<name>` (after the real
+// oneofs, as protoc places them), and does the same for nested messages.
+// Map entries are left alone.
+func addPresence(m *descriptorpb.DescriptorProto) {
+	if m.GetOptions().GetMapEntry() {
+		return
+	}
+	for _, f := range m.Field {
+		if f.GetLabel() != descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL ||
+			f.GetType() == descriptorpb.FieldDescriptorProto_TYPE_MESSAGE ||
+			f.GetType() == descriptorpb.FieldDescriptorProto_TYPE_GROUP ||
+			f.OneofIndex != nil {
+			continue
+		}
+		idx := int32(len(m.OneofDecl))
+		m.OneofDecl = append(m.OneofDecl, &descriptorpb.OneofDescriptorProto{Name: stringPtr(syntheticOneofName(m, f.GetName()))})
+		f.OneofIndex = &idx
+		f.Proto3Optional = proto.Bool(true)
+	}
+	for _, n := range m.NestedType {
+		addPresence(n)
+	}
+}
+
+// syntheticOneofName is protoc's name for an optional field's oneof:
+// "_" + the field name, prefixed with more "X" until it is unused.
+func syntheticOneofName(m *descriptorpb.DescriptorProto, field string) string {
+	name := "_" + field
+	for taken(m, name) {
+		name = "X" + name
+	}
+	return name
+}
+
+func taken(m *descriptorpb.DescriptorProto, name string) bool {
+	for _, f := range m.Field {
+		if f.GetName() == name {
+			return true
+		}
+	}
+	for _, o := range m.OneofDecl {
+		if o.GetName() == name {
+			return true
+		}
+	}
+	return false
 }
 
 func renderProtoService(svc *ir.Service) (*descriptorpb.FileDescriptorProto, error) {

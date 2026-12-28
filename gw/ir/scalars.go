@@ -138,6 +138,26 @@ func longToInt64(v any) (int64, bool) {
 	return 0, false
 }
 
+// beyondInt64 returns v as a uint64 when it is an integer above
+// math.MaxInt64 a uint64 holds: a Long carries a uint64 field's whole
+// range (ScalarUInt64). Checked before longToInt64, whose float fallback
+// would turn such a value into a wrong int64.
+func beyondInt64(v any) (uint64, bool) {
+	var s string
+	switch x := v.(type) {
+	case uint64:
+		return x, x > math.MaxInt64
+	case json.Number:
+		s = string(x)
+	case string:
+		s = x
+	default:
+		return 0, false
+	}
+	u, err := strconv.ParseUint(s, 10, 64)
+	return u, err == nil && u > math.MaxInt64
+}
+
 // StandardScalars constructs the Long + JSON scalars used by every IR-rendered GraphQL
 // schema with the legacy string Long encoding. Equivalent to StandardScalarsWith(false).
 //
@@ -170,6 +190,9 @@ func StandardScalarsWith(longAsNumber bool) (long *graphql.Scalar, jsonValue *gr
 		Name:        "Long",
 		Description: desc,
 		Serialize: func(v any) any {
+			if u, ok := beyondInt64(v); ok {
+				return strconv.FormatUint(u, 10)
+			}
 			n, ok := longToInt64(v)
 			if !ok {
 				return nil
@@ -182,6 +205,9 @@ func StandardScalarsWith(longAsNumber bool) (long *graphql.Scalar, jsonValue *gr
 		// Normalize every accepted input form to the decimal-string the downstream
 		// dispatch already binds to int64 (the stringified-Long contract).
 		ParseValue: func(v any) any {
+			if u, ok := beyondInt64(v); ok {
+				return strconv.FormatUint(u, 10)
+			}
 			if n, ok := longToInt64(v); ok {
 				return strconv.FormatInt(n, 10)
 			}
@@ -192,6 +218,9 @@ func StandardScalarsWith(longAsNumber bool) (long *graphql.Scalar, jsonValue *gr
 			case *ast.IntValue:
 				return x.Value
 			case *ast.StringValue:
+				if u, ok := beyondInt64(x.Value); ok {
+					return strconv.FormatUint(u, 10)
+				}
 				if n, ok := longToInt64(x.Value); ok {
 					return strconv.FormatInt(n, 10)
 				}

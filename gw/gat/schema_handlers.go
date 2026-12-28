@@ -73,7 +73,7 @@ func schemaProtoHandler(g *Gateway) http.Handler {
 			http.Error(w, "proto schema needs gw/gat/grpcgat linked in", http.StatusNotFound)
 			return
 		}
-		out, err := gatx.RenderProto(services, deprecations(all))
+		out, err := gatx.RenderProto(services, deprecations(all), g.protoPresence)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

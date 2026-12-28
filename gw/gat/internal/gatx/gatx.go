@@ -63,10 +63,12 @@ type Stream struct {
 
 // View is what a subpackage reads of a built gat.Gateway.
 type View struct {
-	Built    bool
-	Services []*ir.Service
-	Ops      []*Op
-	Streams  []*Stream
+	Built bool
+	// ProtoPresence: render proto3 optional fields (Gateway.ProtoPresence).
+	ProtoPresence bool
+	Services      []*ir.Service
+	Ops           []*Op
+	Streams       []*Stream
 	// Dispatcher is the registry's dispatcher for a schema id, or nil.
 	Dispatcher func(id ir.SchemaID) ir.Dispatcher
 }
@@ -94,5 +96,5 @@ var (
 var (
 	// RenderProto renders services as a binary FileDescriptorSet,
 	// those in deps deprecated, for {prefix}/schema/proto.
-	RenderProto func(services []*ir.Service, deps map[*ir.Service]string) ([]byte, error)
+	RenderProto func(services []*ir.Service, deps map[*ir.Service]string, presence bool) ([]byte, error)
 )

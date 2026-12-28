@@ -11,7 +11,7 @@ import (
 // 9007199254740993 became …992 before any scalar saw it. Variables are
 // decoded with UseNumber instead, then each number becomes the float64 it
 // always was, except an integer a float64 cannot hold exactly, which
-// becomes its int64. Scalars see what they saw before for every value
+// becomes its int64 (its uint64 above int64). Scalars see what they saw before for every value
 // that worked; Long gets the exact value; Int still refuses it as out of
 // range.
 
@@ -45,6 +45,9 @@ func exactNumbers(v any) any {
 				return n
 			}
 			return float64(n)
+		}
+		if u, err := strconv.ParseUint(s, 10, 64); err == nil {
+			return u // above int64: a uint64's range
 		}
 		f, _ := strconv.ParseFloat(s, 64)
 		return f

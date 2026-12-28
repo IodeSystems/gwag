@@ -293,8 +293,21 @@ func conforms(r, g outcome, name string) (bool, string) {
 	}
 }
 
-func TestConformanceRESTvsGraphQL(t *testing.T) {
-	var mismatches, gaps []string
+// fastCases must take the fast path (fast_bind.go) over GraphQL, so the
+// suite checks it and not only huma's pipeline.
+var fastCases = map[string]bool{"body/flat": true, "body/range-ok": true, "body/minimum": true, "body/shadowed-name": true, "query/required-missing": true, "path/values": true}
+
+// TestConformanceRESTvsGraphQL runs the suite with the fast path on (as
+// served); TestConformanceNoFastBind with every op on huma's pipeline.
+func TestConformanceRESTvsGraphQL(t *testing.T) { runConformance(t, true) }
+
+func TestConformanceNoFastBind(t *testing.T) {
+	defer gat.SetFastBind(gat.SetFastBind(false))
+	runConformance(t, false)
+}
+
+func runConformance(t *testing.T, fast bool) {
+	var mismatches, gaps, fastOnes []string
 	for _, c := range conformanceCases() {
 		t.Run(c.name, func(t *testing.T) {
 			if c.method == "" {
@@ -303,27 +316,47 @@ func TestConformanceRESTvsGraphQL(t *testing.T) {
 			if c.path == "" {
 				c.path = "/conf"
 			}
-			mux := http.NewServeMux()
-			api := humago.New(mux, huma.DefaultConfig("Demo", "1.0.0"))
-			g := mustNewGat(t)
 			var got any
-			c.register(api, g, &got)
-			if err := gat.RegisterHuma(api, g, "/api"); err != nil {
-				t.Fatalf("RegisterHuma: %v", err)
+			serve := func(presence bool) (*http.ServeMux, *gat.Gateway) {
+				mux := http.NewServeMux()
+				api := humago.New(mux, huma.DefaultConfig("Demo", "1.0.0"))
+				g := mustNewGat(t).ProtoPresence(presence)
+				c.register(api, g, &got)
+				if err := gat.RegisterHuma(api, g, "/api"); err != nil {
+					t.Fatalf("RegisterHuma: %v", err)
+				}
+				if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
+					t.Fatalf("grpcgat.Register: %v", err)
+				}
+				return mux, g
 			}
-			if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
-				t.Fatalf("grpcgat.Register: %v", err)
+			mux, g := serve(false)
+			presenceMux, _ := serve(true)
+			switch isFast := gat.FastBound(g, "conf"); {
+			case isFast && !fast:
+				t.Errorf("fast path taken with it off")
+			case isFast:
+				fastOnes = append(fastOnes, c.name)
+			case fast && fastCases[c.name]:
+				t.Errorf("not on the fast path; fastCases lists it")
 			}
 			r := runREST(t, mux, c, &got)
+			// ProtoPresence closes the proto-shape gaps.
+			presenceGap := c.grpcGap
+			if strings.HasPrefix(presenceGap, "proto shape:") {
+				presenceGap = ""
+			}
 			for _, tr := range []struct {
 				name string
 				gap  string
+				mux  http.Handler
 				run  func(*testing.T, http.Handler, confCase, *any) outcome
 			}{
-				{"graphql", c.gap, runGraphQL},
-				{"grpc", c.grpcGap, runGRPC},
+				{"graphql", c.gap, mux, runGraphQL},
+				{"grpc", c.grpcGap, mux, runGRPC},
+				{"grpc+presence", presenceGap, presenceMux, runGRPC},
 			} {
-				o := tr.run(t, mux, c, &got)
+				o := tr.run(t, tr.mux, c, &got)
 				ok, why := conforms(r, o, tr.name)
 				switch {
 				case ok && tr.gap != "":
@@ -339,6 +372,9 @@ func TestConformanceRESTvsGraphQL(t *testing.T) {
 				}
 			}
 		})
+	}
+	if fast {
+		t.Logf("fast path: %s", strings.Join(fastOnes, ", "))
 	}
 	if len(gaps) > 0 {
 		t.Logf("known gaps:\n  %s", strings.Join(gaps, "\n  "))
@@ -779,6 +815,11 @@ func conformanceCases() []confCase {
 				confOp[cPath](http.MethodGet, "/conf/{id}/{n}")(huma.NewGroup(api, "/v9"), g, got)
 			},
 			args: map[string]any{"id": "abc", "n": 4}},
+		{name: "group/empty-path", method: http.MethodGet, path: "/v9/conf",
+			register: func(api huma.API, g *gat.Gateway, got *any) {
+				confOp[cQuery](http.MethodGet, "")(huma.NewGroup(api, "/v9/conf"), g, got)
+			},
+			args: map[string]any{}}, // limit's default applies
 		{name: "header/values-and-default", register: confOp[cHeader](http.MethodGet, "/conf"), method: http.MethodGet,
 			header: http.Header{"X-Trace": {"t1"}}, args: map[string]any{}},
 		{name: "cookie/value", register: confOp[cCookie](http.MethodGet, "/conf"), method: http.MethodGet,

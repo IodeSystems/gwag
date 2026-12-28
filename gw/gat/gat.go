@@ -138,6 +138,7 @@ type Gateway struct {
 	// strictRegister makes a registration after the build panic
 	// (StrictRegister).
 	strictRegister bool
+	protoPresence  bool
 	// hook, when set (HookDispatch), runs around every in-process
 	// operation call with its context. nil = off.
 	hook DispatchHook

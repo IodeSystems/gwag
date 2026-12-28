@@ -1204,9 +1204,29 @@ test against a failure mode that otherwise ships silently.
   `gw/gat/conformance_test.go` checks that a GraphQL or gRPC call
   hands the handler what the same REST call does, and
   `stream_conformance_test.go` the same for streams.
-- Over gRPC, proto3 shapes still differ from REST JSON: an unset
-  scalar field is not sent (so a nullable scalar sent as its zero
-  value arrives as null, and an enum's first value as unset), and a
-  64-bit integer is a decimal string in protojson.
-- An op registered on a `huma.Group` with an empty path keeps gat's
-  own binding (huma's input checks, no `default` tags).
+- Over gRPC, proto3 shapes differ from REST JSON: an unset scalar
+  field is not sent (so a nullable scalar sent as its zero value
+  arrives as null, and an enum's first value as unset), and a 64-bit
+  integer is a decimal string in protojson.
+  `g.ProtoPresence(true)` closes the first: every singular scalar and
+  enum field renders proto3 `optional`, so a zero that was set is on
+  the wire, both ways. Wire-compatible, but generated client code
+  changes (Go: pointer fields), so it is off by default.
+- The fast path: a GraphQL call to an op whose input has none of the
+  shapes gat's own binding handles differently binds by gat's rules,
+  then huma's input checks (validation, `Resolve`), without building
+  a request. The shapes that keep huma's pipeline: a `default` tag, a
+  header or cookie parameter, `[]byte` / `json.RawMessage`, a type
+  with `UnmarshalJSON` or `UnmarshalText` (`time.Time`), `any`, an
+  integer narrower than 64 bits other than `int32`, an unsigned
+  integer, a Resolver. Over gRPC the op also needs no required field
+  or parameter and no embedded struct (proto3 cannot tell a missing
+  field from a zero value). `gw/gat/fast_bind.go` decides; the
+  conformance suites run with it on and off, and fail when a fast op
+  binds differently.
+- Answers: `answer_conformance_test.go` checks an op's answer reads
+  alike over REST, GraphQL and gRPC. By design: a selected GraphQL
+  field is in the answer (null where REST omits an `omitempty` field);
+  over gRPC a JSON value is a string field holding its JSON text, an
+  enum value name carries the enum type prefix, and a zero value is
+  left off the wire.

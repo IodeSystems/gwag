@@ -10,7 +10,8 @@ import (
 )
 
 // huma documents a uint32 (and a 32-bit uint) as `format: int32` with
-// `minimum: 0` and accepts values up to 4294967295. From the document
+// `minimum: 0` and accepts values up to 4294967295; a uint64 as `format:
+// int64`, `minimum: 0`, up to 18446744073709551615. From the document
 // alone that is a non-negative int32, so the GraphQL schema typed it Int
 // and refused every value above 2^31-1. gat has the Go types: before it
 // ingests, it adds each such field's true maximum, and gw/ir types an
@@ -91,15 +92,22 @@ func boundSchema(s *huma.Schema, t reflect.Type, reg huma.Registry) {
 		}
 	case reflect.Uint32:
 		setMax(s, math.MaxUint32)
+	case reflect.Uint64:
+		setMax(s, math.MaxUint64)
 	case reflect.Uint:
 		if bits.UintSize == 32 {
 			setMax(s, math.MaxUint32)
+		} else {
+			setMax(s, math.MaxUint64)
 		}
 	}
 }
 
+// setMax sets an integer schema's maximum when it has none. A uint64's
+// maximum, as a float64, is 2^64: one past the type's, and only read as
+// "past int64" (gw/ir's unsignedBeyondInt64); huma's decode refuses the overflow.
 func setMax(s *huma.Schema, max float64) {
-	if s.Type == huma.TypeInteger && s.Maximum == nil && s.Format != "int64" {
+	if s.Type == huma.TypeInteger && s.Maximum == nil {
 		s.Maximum = &max
 	}
 }

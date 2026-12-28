@@ -50,6 +50,20 @@ type capturedOp struct {
 	pipelineState
 }
 
+// ProtoPresence(true) renders the proto of {prefix}/schema/proto and
+// the gRPC ingress (grpcgat) with every singular scalar and enum field
+// proto3 `optional`: a gRPC client then tells a field set to its zero
+// value from one not set, as REST and GraphQL do (a nullable 0, an
+// enum's first value, a required field sent empty). Wire-compatible;
+// generated client code changes (Go: pointer fields), so it is off by
+// default. Set it before grpcgat.Register.
+//
+// Stability: experimental
+func (g *Gateway) ProtoPresence(on bool) *Gateway {
+	g.protoPresence = on
+	return g
+}
+
 // StrictRegister(true) makes Register, RegisterSSE or Subscribe after
 // the schema is built panic, naming the operation. Default false: the
 // late operation serves REST (huma registered it) and is left out of
@@ -96,8 +110,10 @@ func Register[I, O any](api huma.API, g *Gateway, op huma.Operation, handler fun
 	c := &capturedOp{}
 	if teeable(api, op) {
 		tee := newTeeAPI(api)
-		huma.Register(tee, op, wrapForPipeline(c, handler))
+		huma.Register(tee.on(op), op, wrapForPipeline(c, handler))
 		c.pipeline, c.pipelineOp = tee.adapter.handler, tee.adapter.op
+		c.fast = fastBind && fastBindable(reflect.TypeFor[I]())
+		c.fastGRPC = c.fast && fastOverGRPC(reflect.TypeFor[I](), c.pipelineOp, api.OpenAPI().Components.Schemas)
 	} else {
 		huma.Register(api, op, handler)
 	}

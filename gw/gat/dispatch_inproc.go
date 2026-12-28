@@ -1,6 +1,7 @@
 package gat
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -47,7 +48,7 @@ func bodyArgOf(op *ir.Operation) string {
 // gRPC calls, which invoke directly, are observed the same way.
 func (d *inprocDispatcher) Dispatch(ctx context.Context, args map[string]any) (any, error) {
 	var in any // nil: huma's pipeline binds args (huma_pipeline.go)
-	if d.captured.pipeline == nil {
+	if !d.captured.usePipeline() {
 		inPtr := reflect.New(d.captured.inputType)
 		if err := bindInput(inPtr.Elem(), d.op, args, d.bodyArg); err != nil {
 			return nil, fmt.Errorf("gat: bind input for %s: %w", d.op.Name, err)
@@ -130,11 +131,16 @@ func normalizeJSON(v any) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gat: marshal result: %w", err)
 	}
+	// UseNumber, then exactNumbers: an integer a float64 cannot hold
+	// exactly (past 2^53) stays exact for the Long scalar; every other
+	// number is the float64 it always was.
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var norm any
-	if err := json.Unmarshal(raw, &norm); err != nil {
+	if err := dec.Decode(&norm); err != nil {
 		return nil, fmt.Errorf("gat: normalize result: %w", err)
 	}
-	return norm, nil
+	return exactNumbers(norm), nil
 }
 
 // bindInput maps GraphQL args into the typed huma input struct. Huma

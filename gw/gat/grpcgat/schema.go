@@ -34,14 +34,15 @@ func deprecateProtoFile(fp *descriptorpb.FileDescriptorProto) *descriptorpb.File
 // renderProto renders services as a FileDescriptorSet, deprecated
 // ones (deps) with the deprecated option. Same files, order and
 // dedupe as irproto.RenderProtoFiles(services).
-func renderProto(services []*ir.Service, deps map[*ir.Service]string) (*descriptorpb.FileDescriptorSet, error) {
+func renderProto(services []*ir.Service, deps map[*ir.Service]string, presence bool) (*descriptorpb.FileDescriptorSet, error) {
+	opts := irproto.RenderOptions{Presence: presence}
 	if len(deps) == 0 {
-		return irproto.RenderProtoFiles(services)
+		return irproto.RenderProtoFilesWith(services, opts)
 	}
 	fds := &descriptorpb.FileDescriptorSet{}
 	seen := map[string]bool{}
 	for _, svc := range services {
-		one, err := irproto.RenderProtoFiles([]*ir.Service{svc})
+		one, err := irproto.RenderProtoFilesWith([]*ir.Service{svc}, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -61,8 +62,8 @@ func renderProto(services []*ir.Service, deps map[*ir.Service]string) (*descript
 
 // marshalProto renders services as the binary FileDescriptorSet of
 // {prefix}/schema/proto; installed as gatx.RenderProto.
-func marshalProto(services []*ir.Service, deps map[*ir.Service]string) ([]byte, error) {
-	fds, err := renderProto(services, deps)
+func marshalProto(services []*ir.Service, deps map[*ir.Service]string, presence bool) ([]byte, error) {
+	fds, err := renderProto(services, deps, presence)
 	if err != nil {
 		return nil, err
 	}

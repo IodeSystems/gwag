@@ -2,6 +2,7 @@ package ir
 
 import (
 	"encoding/json"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -224,7 +225,9 @@ func openapiPropToField(svc *Service, pathHint, name string, ref *oas.SchemaRef,
 			f.Type = TypeRef{Builtin: ScalarBool}
 		case "integer":
 			switch {
-			case s.Format == "int64", s.Format == "uint64", beyondInt32(s):
+			case s.Format == "uint64", unsignedBeyondInt64(s):
+				f.Type = TypeRef{Builtin: ScalarUInt64}
+			case s.Format == "int64", beyondInt32(s):
 				f.Type = TypeRef{Builtin: ScalarInt64}
 			default:
 				f.Type = TypeRef{Builtin: ScalarInt32}
@@ -1048,6 +1051,13 @@ func parseStatusCode(s string) int {
 // beyondInt32 reports an integer schema whose declared bounds pass the
 // int32 range (a uint32 documented as `format: int32`, `maximum:
 // 4294967295`): its values do not fit GraphQL Int, so it is a Long.
+// unsignedBeyondInt64 reports whether s is an unsigned integer whose maximum
+// passes int64 (huma documents a uint64 as format int64, minimum 0; gat
+// adds the maximum).
+func unsignedBeyondInt64(s *oas.Schema) bool {
+	return s.Min != nil && *s.Min >= 0 && s.Max != nil && *s.Max > math.MaxInt64
+}
+
 func beyondInt32(s *oas.Schema) bool {
 	const lo, hi = -(1 << 31), 1<<31 - 1
 	if s.Max != nil && *s.Max > hi || s.Min != nil && *s.Min < lo {

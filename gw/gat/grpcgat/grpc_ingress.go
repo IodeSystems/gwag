@@ -81,7 +81,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 	if !v.Built {
 		return fmt.Errorf("grpcgat: gat.RegisterHuma must be called before Register")
 	}
-	fds, err := irproto.RenderProtoFiles(v.Services)
+	fds, err := irproto.RenderProtoFilesWith(v.Services, irproto.RenderOptions{Presence: v.ProtoPresence})
 	if err != nil {
 		return fmt.Errorf("grpcgat: render proto files: %w", err)
 	}
@@ -342,6 +342,19 @@ func newConnectBinder(inputType reflect.Type, irOp *ir.Operation, md protoreflec
 // dynamic proto message. The round-trip relies on body being JSON-
 // representable, which it always is for huma outputs.
 func jsonToDynamic(body any, msg *dynamicpb.Message) error {
+	if _, generic := body.(map[string]any); !generic && body != nil {
+		// A typed value (a stream event): to its JSON shape first.
+		b, err := json.Marshal(body)
+		if err != nil {
+			return fmt.Errorf("marshal body: %w", err)
+		}
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.UseNumber()
+		if err := dec.Decode(&body); err != nil {
+			return fmt.Errorf("marshal body: %w", err)
+		}
+	}
+	body = shapeForProto(msg.Descriptor(), body)
 	b, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("marshal body: %w", err)
@@ -364,6 +377,87 @@ func jsonToDynamic(body any, msg *dynamicpb.Message) error {
 		return fmt.Errorf("protojson decode: %w", err)
 	}
 	return nil
+}
+
+// shapeForProto returns v (a JSON value for a message md) with the two
+// values protojson reads differently from the op's JSON: an enum value by
+// its external name becomes the rendered proto name (prefixed with the
+// enum type; protojson would drop it as unknown), and a JSON value in a
+// string field (an IR JSON type renders as string) becomes its JSON text.
+// Maps and slices are copied, not changed.
+func shapeForProto(md protoreflect.MessageDescriptor, v any) any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	out := make(map[string]any, len(m))
+	for k, item := range m {
+		fd := md.Fields().ByJSONName(k)
+		if fd == nil {
+			fd = md.Fields().ByName(protoreflect.Name(k))
+		}
+		if fd == nil || item == nil {
+			out[k] = item
+			continue
+		}
+		out[k] = shapeFieldForProto(fd, item)
+	}
+	return out
+}
+
+func shapeFieldForProto(fd protoreflect.FieldDescriptor, v any) any {
+	switch {
+	case fd.IsMap():
+		m, ok := v.(map[string]any)
+		if !ok {
+			return v
+		}
+		out := make(map[string]any, len(m))
+		for k, item := range m {
+			out[k] = shapeValueForProto(fd.MapValue(), item)
+		}
+		return out
+	case fd.IsList():
+		l, ok := v.([]any)
+		if !ok {
+			return v
+		}
+		out := make([]any, len(l))
+		for i, item := range l {
+			out[i] = shapeValueForProto(fd, item)
+		}
+		return out
+	}
+	return shapeValueForProto(fd, v)
+}
+
+func shapeValueForProto(fd protoreflect.FieldDescriptor, v any) any {
+	if v == nil {
+		return nil
+	}
+	switch fd.Kind() {
+	case protoreflect.EnumKind:
+		if s, ok := v.(string); ok {
+			if ev := irproto.EnumValueByExternalName(fd.Enum(), s); ev != nil {
+				return string(ev.Name())
+			}
+		}
+	case protoreflect.StringKind:
+		if _, ok := v.(string); !ok {
+			if b, err := json.Marshal(v); err == nil {
+				return string(b)
+			}
+		}
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		inner := fd.Message()
+		if irproto.IsListRow(inner) || irproto.IsMapValueBox(inner) {
+			// A proto box around one inner list or map; protocodec.Box
+			// wraps the value later. Shape what is inside.
+			return shapeFieldForProto(inner.Fields().Get(0), v)
+		}
+		return shapeForProto(inner, v)
+	}
+	return v
 }
 
 // connectInboundRequest gives huma middlewares on a gRPC-ingress call

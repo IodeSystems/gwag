@@ -68,7 +68,7 @@ func Subscribe[I, O any](api huma.API, g *Gateway, op huma.Operation, source fun
 	}
 	if teeable(side, op) {
 		tee := newTeeAPI(side)
-		huma.Register(tee, op, notImplemented)
+		huma.Register(tee.on(op), op, notImplemented)
 		st.pipeline, st.pipelineOp = tee.adapter.handler, tee.adapter.op
 	} else {
 		huma.Register(side, op, notImplemented)

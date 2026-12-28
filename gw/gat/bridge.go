@@ -25,9 +25,10 @@ func init() {
 
 func (g *Gateway) view() *gatx.View {
 	v := &gatx.View{
-		Built:      g.built,
-		Services:   g.services,
-		Dispatcher: func(id ir.SchemaID) ir.Dispatcher { return g.registry.Get(id) },
+		Built:         g.built,
+		ProtoPresence: g.protoPresence,
+		Services:      g.services,
+		Dispatcher:    func(id ir.SchemaID) ir.Dispatcher { return g.registry.Get(id) },
 	}
 	for _, c := range g.captured {
 		v.Ops = append(v.Ops, &gatx.Op{
@@ -37,7 +38,7 @@ func (g *Gateway) view() *gatx.View {
 			Checked:      c.check != nil,
 			NeedsRequest: c.needsRequest,
 			Invoke:       c.invoke,
-			Pipelined:    c.pipeline != nil,
+			Pipelined:    c.pipeline != nil && !c.fastGRPC,
 		})
 	}
 	for _, s := range g.subs {

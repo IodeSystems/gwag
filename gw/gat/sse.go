@@ -49,7 +49,7 @@ func RegisterSSE[I any](api huma.API, g *Gateway, op huma.Operation, eventTypeMa
 	st := &streamOp{}
 	if teeable(api, op) {
 		tee := newTeeAPI(api)
-		sse.Register(tee, op, eventTypeMap, func(ctx context.Context, in *I, send sse.Sender) {
+		sse.Register(tee.on(op), op, eventTypeMap, func(ctx context.Context, in *I, send sse.Sender) {
 			if slot := takeStream(ctx, st); slot != nil {
 				slot.err = slot.body(ctx, in)
 				return
