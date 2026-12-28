@@ -9,6 +9,10 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+## v2.14.1 — 2026-12-28
+
+A fast-path fix: an empty query argument is read as not sent, as huma reads it.
+
 ### Fixed
 - gat fast path (v2.14.0): an empty query argument was validated as a value, where huma reads it as not sent. A required query parameter sent as `""` reached the handler (huma refuses it, 422 "required query parameter is missing"), and `minLength` / `enum` refused an empty optional one huma lets through. A required query, header or cookie parameter not sent is refused as huma does on the non-pipeline paths too. The conformance suites gain empty-value, `minLength`, `enum` and `minimum` cases, run with the fast path on and off.
 
