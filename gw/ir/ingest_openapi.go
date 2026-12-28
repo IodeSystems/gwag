@@ -223,8 +223,8 @@ func openapiPropToField(svc *Service, pathHint, name string, ref *oas.SchemaRef,
 		case "boolean":
 			f.Type = TypeRef{Builtin: ScalarBool}
 		case "integer":
-			switch s.Format {
-			case "int64", "uint64":
+			switch {
+			case s.Format == "int64", s.Format == "uint64", beyondInt32(s):
 				f.Type = TypeRef{Builtin: ScalarInt64}
 			default:
 				f.Type = TypeRef{Builtin: ScalarInt32}
@@ -1043,4 +1043,21 @@ func parseStatusCode(s string) int {
 		n = n*10 + int(c-'0')
 	}
 	return n
+}
+
+// beyondInt32 reports an integer schema whose declared bounds pass the
+// int32 range (a uint32 documented as `format: int32`, `maximum:
+// 4294967295`): its values do not fit GraphQL Int, so it is a Long.
+func beyondInt32(s *oas.Schema) bool {
+	const lo, hi = -(1 << 31), 1<<31 - 1
+	if s.Max != nil && *s.Max > hi || s.Min != nil && *s.Min < lo {
+		return true
+	}
+	if v := s.ExclusiveMax.Value; v != nil && *v > hi+1 {
+		return true
+	}
+	if v := s.ExclusiveMin.Value; v != nil && *v < lo-1 {
+		return true
+	}
+	return false
 }

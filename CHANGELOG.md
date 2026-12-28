@@ -10,11 +10,14 @@ changes on MINOR, drops on MAJOR.
 ## Unreleased
 
 ### Changed
+- OpenAPI ingest (`ir.IngestOpenAPI`, gwag and gat): an integer schema whose `minimum` / `maximum` pass the int32 range renders as `Long`, not `Int`, whatever its `format`. GraphQL clients that declared such a variable as `Int` declare it `Long`.
 - gat: a GraphQL call to a `gat.Register` op runs huma's own request pipeline (parameter parsing, body decode, `default` tags, validation, Resolvers) on a request built from its arguments, instead of gat's copy of huma's rules. GraphQL now applies `default` tags, reads header parameters from the GraphQL request's headers, decodes `[]byte` from base64, runs a field type's `UnmarshalJSON`, and refuses a value outside an integer type's range with a 422 where it was silently narrowed. A body-heavy call costs what huma's REST decode costs (25-row create: about 68 µs to 280 µs in process). gRPC, `RegisterSSE` and `Subscribe` keep gat's binding. Docs: [`docs/gat.md`](./docs/gat.md).
 - Dependency bumps. Go: grpc v1.86.0, mcp-go v1.10.0, nats-server v2.15.4, otel v1.48.0, go-oidc v3.22.0, kin-openapi v0.154.0, prometheus/common v0.75.0, x/net v0.65.0, x/crypto v0.62.0; `events/kafka` franz-go v1.22.5. `@gwag/registration`: @connectrpc/connect and connect-node 2.4.2. `gwag-events-schemaregistry`: httpx 0.29.0.
 
 ### Fixed
 - gat: a GraphQL call bound an input body's embedded struct fields as zero values; they bind as over REST.
+- gat: an integer GraphQL variable above 2^53 lost precision (variables decoded to float64); it reaches a Long exactly. Every other number decodes as before.
+- gat: a `uint32` (and a 32-bit `uint`) field or parameter was typed GraphQL `Int` and refused values above 2^31-1. gat adds the type's true `maximum` to its schema, and it is a `Long`.
 
 ## v2.12.0 — 2026-12-27
 

@@ -613,7 +613,7 @@ func (g *Gateway) serveRequest(ctx context.Context, w http.ResponseWriter, r *ht
 		// string (GraphQL over HTTP); persisted documents over GET —
 		// the CDN-cacheable form — depend on it.
 		var err error
-		if req.Variables, err = jsonParam(params, "variables"); err != nil {
+		if req.Variables, err = decodeVariables([]byte(params.Get("variables"))); err != nil {
 			g.badRequest(ctx, w, "invalid variables JSON", "malformed_body")
 			return
 		}

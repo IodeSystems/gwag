@@ -275,7 +275,5 @@ func stringVariables(s string) (map[string]any, error) {
 	if s == "" {
 		return nil, nil
 	}
-	var vars map[string]any
-	err := json.Unmarshal([]byte(s), &vars)
-	return vars, err
+	return decodeVariables([]byte(s))
 }

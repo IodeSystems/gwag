@@ -252,6 +252,7 @@ func (g *Gateway) ingestHuma(api huma.API) error {
 // (matched by OperationID). An empty namespace derives from api's
 // OpenAPI title.
 func (g *Gateway) ingestHumaService(doc *huma.OpenAPI, api huma.API, captured []*capturedOp, subs []*streamOp, namespace, version string) (*ir.Service, error) {
+	boundUnsigned(doc, captured)
 	specBytes, err := json.Marshal(doc)
 	if err != nil {
 		return nil, fmt.Errorf("gat: marshal huma OpenAPI: %w", err)

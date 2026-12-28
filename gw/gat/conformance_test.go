@@ -504,6 +504,11 @@ type cQuery struct {
 	Since time.Time `query:"since"`
 }
 
+type cQueryUnsigned struct {
+	N  uint32   `query:"n"`
+	Ns []uint32 `query:"ns"`
+}
+
 type cQueryRequired struct {
 	Q string `query:"q" required:"true"`
 }
@@ -568,9 +573,9 @@ func conformanceCases() []confCase {
 			args: map[string]any{"body": map[string]any{"email": "a@b.co", "id": "6f1c2a8e-5d0b-4b6e-9a3e-1f2d3c4b5a69", "at": "2026-12-27T10:00:00Z"}}},
 		{name: "body/format-bad", register: confOp[cFormat](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"email": "nope", "id": "nope", "at": "nope"}}},
-		{name: "body/int64-exact", gap: "GraphQL variables decode numbers as float64: integers above 2^53 lose precision", register: confOp[cLong](http.MethodPost, "/conf"),
+		{name: "body/int64-exact", register: confOp[cLong](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"big": int64(9007199254740993), "u": 1, "f32": 1.5, "neg": -5}}},
-		{name: "body/uint32-above-int32", gap: "uint32 renders as GraphQL Int (32-bit signed): values above 2^31-1 are refused", register: confOp[cLong](http.MethodPost, "/conf"),
+		{name: "body/uint32-above-int32", register: confOp[cLong](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"big": 1, "u": 4000000000, "f32": 1, "neg": 1}}},
 		{name: "body/int64-as-string", gap: "by design: a GraphQL Long takes a string to keep precision; REST wants a number", register: confOp[cLong](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"big": "9007199254740993", "u": 1, "f32": 1, "neg": 1}}},
@@ -598,6 +603,8 @@ func conformanceCases() []confCase {
 		{name: "query/values", register: confOp[cQuery](http.MethodGet, "/conf"), method: http.MethodGet,
 			query: url.Values{"limit": {"3"}, "tags": {"a,b"}, "flag": {"true"}, "since": {"2026-12-27T10:00:00Z"}},
 			args:  map[string]any{"limit": 3, "tags": []any{"a", "b"}, "flag": true, "since": "2026-12-27T10:00:00Z"}},
+		{name: "query/uint32-above-int32", register: confOp[cQueryUnsigned](http.MethodGet, "/conf"), method: http.MethodGet,
+			query: url.Values{"n": {"4000000000"}, "ns": {"1,4000000000"}}, args: map[string]any{"n": "4000000000", "ns": []any{"1", "4000000000"}}},
 		{name: "query/maximum", register: confOp[cQuery](http.MethodGet, "/conf"), method: http.MethodGet,
 			query: url.Values{"limit": {"50"}}, args: map[string]any{"limit": 50}},
 		{name: "query/required-missing", register: confOp[cQueryRequired](http.MethodGet, "/conf"), method: http.MethodGet,
