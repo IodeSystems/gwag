@@ -9,6 +9,10 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+## v2.14.0 — 2026-12-27
+
+Answers read alike over REST, GraphQL and gRPC (exact int64 and uint64, JSON values and enums over gRPC), checked by a new answer conformance suite. A fast path brings simple GraphQL calls back to about 70 µs, gated on the conformance suites. Opt-in proto3 presence for gRPC. Proto clients of a `uint64` field regenerate (see Changed).
+
 ### Added
 - gat `Gateway.ProtoPresence(bool)` (experimental) and `irproto.RenderProtoFilesWith(svcs, irproto.RenderOptions{Presence: true})`: the rendered proto (`{prefix}/schema/proto`, the `grpcgat` ingress) marks every singular scalar and enum field of a synthesized message proto3 `optional`, so a gRPC client tells a field set to its zero value from one not set (a nullable 0, an enum's first value, a required field sent empty, a zero in an answer). Wire-compatible; generated client code changes (Go: pointer fields). Default off; proto-origin files are emitted as written.
 
