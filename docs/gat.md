@@ -1223,7 +1223,11 @@ test against a failure mode that otherwise ships silently.
   (grpcgat's decoders do not shadow names as `encoding/json` does); a
   required field is checked for presence against the request as huma's
   pipeline reads it, so a zero proto3 leaves off the wire is refused
-  as missing there too. `gw/gat/fast_bind.go` decides; the
+  as missing there too. A Connect JSON request to a fast op is read
+  straight into those args (`grpcgat/connect_json.go`), not through
+  protojson and a dynamicpb message; what it does not reproduce
+  exactly falls back to protojson, and a fuzz test holds the two
+  together. `gw/gat/fast_bind.go` decides; the
   conformance suites run with it on and off, and fail when a fast op
   binds differently.
 - Answers: `answer_conformance_test.go` checks an op's answer reads

@@ -137,7 +137,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 							procedure,
 							byoStream(srv, op, md, procedure),
 							connect.WithSchema(md),
-							connect.WithRequestInitializer(newRequestInitializer(nil)),
+							connect.WithRequestInitializer(newRequestInitializer(nil, nil)),
 							connect.WithCodec(fastProtoCodec{}),
 							connect.WithHandlerOptions(jsonCodecs...),
 						))
@@ -146,7 +146,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 							procedure,
 							byoUnary(srv, op, md, procedure),
 							connect.WithSchema(md),
-							connect.WithRequestInitializer(newRequestInitializer(nil)),
+							connect.WithRequestInitializer(newRequestInitializer(nil, nil)),
 							connect.WithCodec(fastProtoCodec{}),
 							connect.WithHandlerOptions(jsonCodecs...),
 						))
@@ -158,7 +158,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 						procedure,
 						connectStream(srv, st, md, procedure),
 						connect.WithSchema(md),
-						connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(st.Input, st.IROp, st.Checked || st.Pipelined, md))),
+						connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(st.Input, st.IROp, st.Checked || st.Pipelined, md), nil)),
 						connect.WithCodec(fastProtoCodec{}),
 						connect.WithHandlerOptions(jsonCodecs...),
 					))
@@ -172,7 +172,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 					procedure,
 					connectUnary(srv, cap, md, procedure),
 					connect.WithSchema(md),
-					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked || cap.Pipelined, md))),
+					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked || cap.Pipelined, md), jsonPlanFor(cap, md))),
 					connect.WithCodec(fastProtoCodec{}),
 					connect.WithHandlerOptions(jsonCodecs...),
 				)
@@ -183,6 +183,14 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 	})
 
 	return nil
+}
+
+// jsonPlanFor is a fast op's JSON fast path (connect_json.go), or nil.
+func jsonPlanFor(cap *gatx.Op, md protoreflect.MethodDescriptor) *jsonPlan {
+	if !cap.Fast || cap.IROp == nil {
+		return nil
+	}
+	return newJSONPlan(md.Input())
 }
 
 // wireDecoderFor is the operation's wire fast path, or nil. Input
@@ -232,10 +240,19 @@ func connectUnary(srv *Server, cap *gatx.Op, md protoreflect.MethodDescriptor, p
 		outPlan.sortFields()
 	}
 
+	bodyArg := gatx.BodyArgOf(cap.IROp)
 	return func(ctx context.Context, req *connect.Request[wireRequest]) (*connect.Response[wireResult], error) {
 		var in any
 		var err error
-		if !cap.Pipelined {
+		switch {
+		case req.Msg.args != nil:
+			// JSON decoded straight to args (connect_json.go).
+			inPtr := reflect.New(cap.Input)
+			if err := gatx.BindInput(inPtr.Elem(), cap.IROp, req.Msg.args, bodyArg); err != nil {
+				return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("bind %s: %w", md.Name(), err))
+			}
+			in = inPtr.Interface()
+		case !cap.Pipelined:
 			if in, err = bindRequest(req.Msg, bind); err != nil {
 				return nil, err
 			}
@@ -256,6 +273,8 @@ func connectUnary(srv *Server, cap *gatx.Op, md protoreflect.MethodDescriptor, p
 			// One decode: huma's pipeline binds the message's args.
 			args = messageToPipelineArgs(req.Msg.message())
 			ctx = gatx.WithProtoArgs(ctx)
+		case cap.Checked && req.Msg.args != nil:
+			args = req.Msg.args
 		case cap.Checked && cap.Fast:
 			args = messageToPipelineArgs(req.Msg.message())
 		case cap.Checked:

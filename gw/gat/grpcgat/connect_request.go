@@ -64,6 +64,11 @@ type wireRequest struct {
 	// in is the decoded *I, set when the fast path ran.
 	in any
 
+	// jdec is a fast op's JSON plan; args the JSON decoded by it, set
+	// when it ran (connect_json.go).
+	jdec *jsonPlan
+	args map[string]any
+
 	// msg is the dynamicpb form, built only when something asks for a
 	// proto message: a non-binary codec, or an operation without a
 	// decode plan.
@@ -73,7 +78,7 @@ type wireRequest struct {
 // newRequestInitializer returns the connect.WithRequestInitializer
 // that gives each request its descriptor and the operation's decoder.
 // dec may be nil.
-func newRequestInitializer(dec *requestDecoder) func(connect.Spec, any) error {
+func newRequestInitializer(dec *requestDecoder, jdec *jsonPlan) func(connect.Spec, any) error {
 	return func(spec connect.Spec, msg any) error {
 		r, ok := msg.(*wireRequest)
 		if !ok {
@@ -85,6 +90,7 @@ func newRequestInitializer(dec *requestDecoder) func(connect.Spec, any) error {
 		}
 		r.md = md.Input()
 		r.dec = dec
+		r.jdec = jdec
 		return nil
 	}
 }

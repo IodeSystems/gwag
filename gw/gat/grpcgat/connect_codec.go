@@ -102,6 +102,12 @@ func (fastJSONCodec) MarshalAppend(dst []byte, msg any) ([]byte, error) {
 }
 
 func (fastJSONCodec) Unmarshal(data []byte, msg any) error {
+	if r, ok := msg.(*wireRequest); ok && r.jdec != nil {
+		if args, ok := r.jdec.decode(data); ok {
+			r.args = args
+			return nil
+		}
+	}
 	pm, ok := msg.(proto.Message)
 	if !ok {
 		return fmt.Errorf("gat: %T does not implement proto.Message", msg)

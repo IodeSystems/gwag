@@ -48,7 +48,12 @@ type confCase struct {
 	args     map[string]any // GraphQL args; "body" is also the REST body
 	gap      string         // known GraphQL mismatch, with the reason
 	grpcGap  string         // known gRPC mismatch, with the reason
+	// jsonGap: known Connect JSON mismatch; empty means grpcGap,
+	// noGap means none.
+	jsonGap string
 }
+
+const noGap = "none"
 
 func confOp[I any](method, path string) func(huma.API, *gat.Gateway, *any) {
 	return func(api huma.API, g *gat.Gateway, got *any) {
@@ -346,6 +351,13 @@ func runConformance(t *testing.T, fast bool) {
 			if strings.HasPrefix(presenceGap, "proto shape:") {
 				presenceGap = ""
 			}
+			jsonGap, jsonPresenceGap := c.jsonGap, c.jsonGap
+			switch jsonGap {
+			case "":
+				jsonGap, jsonPresenceGap = c.grpcGap, presenceGap
+			case noGap:
+				jsonGap, jsonPresenceGap = "", ""
+			}
 			for _, tr := range []struct {
 				name string
 				gap  string
@@ -355,6 +367,8 @@ func runConformance(t *testing.T, fast bool) {
 				{"graphql", c.gap, mux, runGraphQL},
 				{"grpc", c.grpcGap, mux, runGRPC},
 				{"grpc+presence", presenceGap, presenceMux, runGRPC},
+				{"connect-json", jsonGap, mux, runConnectJSON},
+				{"connect-json+presence", jsonPresenceGap, presenceMux, runConnectJSON},
 			} {
 				o := tr.run(t, tr.mux, c, &got)
 				ok, why := conforms(r, o, tr.name)
@@ -401,6 +415,28 @@ func runGRPC(t *testing.T, mux http.Handler, c confCase, got *any) outcome {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/api/grpc"+proc, bytes.NewReader(b))
 	req.Header.Set("Content-Type", "application/proto")
+	req.Header.Set("Connect-Protocol-Version", "1")
+	for k, vs := range c.header {
+		for _, v := range vs {
+			req.Header.Add(k, v)
+		}
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if *got != nil {
+		return outcome{called: true, input: *got}
+	}
+	return outcome{detail: fmt.Sprintf("%d %s", rec.Code, strings.TrimSpace(rec.Body.String()))}
+}
+
+// runConnectJSON makes the call over Connect with the JSON codec: the
+// request is the protojson a client would send.
+func runConnectJSON(t *testing.T, mux http.Handler, c confCase, got *any) outcome {
+	t.Helper()
+	*got = nil
+	proc, in := protoMethod(t, mux, "conf")
+	req := httptest.NewRequest(http.MethodPost, "/api/grpc"+proc, bytes.NewReader(mustMarshal(t, protoShape(c.args, in))))
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Connect-Protocol-Version", "1")
 	for k, vs := range c.header {
 		for _, v := range vs {
@@ -823,9 +859,11 @@ func conformanceCases() []confCase {
 			query: url.Values{"q": {""}}, args: map[string]any{"q": ""}},
 		{name: "query/minLength-short", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
 			query: url.Values{"q": {"x"}}, args: map[string]any{"q": "x"}},
-		{name: "query/enum-empty", gap: "by design: a GraphQL enum has no empty value", grpcGap: "by design: a proto enum has no empty value", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
+		{name: "query/enum-empty", gap: "by design: a GraphQL enum has no empty value", grpcGap: "by design: a proto enum has no empty value",
+			// protojson drops the unknown name "": not sent, as REST reads it.
+			jsonGap: noGap, register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
 			query: url.Values{"e": {""}}, args: map[string]any{"e": ""}},
-		{name: "query/enum-outside", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
+		{name: "query/enum-outside", jsonGap: "by design: protojson (DiscardUnknown) drops an enum name it does not know, for schema skew; the field arrives unset", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
 			query: url.Values{"e": {"z"}}, args: map[string]any{"e": "z"}},
 		{name: "query/minimum-zero", grpcGap: "proto shape: a zero int64 is not sent without presence, so it is not validated", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
 			query: url.Values{"n": {"0"}}, args: map[string]any{"n": 0}},
