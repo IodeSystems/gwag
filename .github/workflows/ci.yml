@@ -2,7 +2,9 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    # dev, the release branches vX.Y.x (rcs are tagged there once this
+    # passes) and main (the latest release). RELEASE.md.
+    branches: [main, dev, "v*.x"]
   pull_request:
 
 permissions:
@@ -28,6 +30,8 @@ jobs:
       - name: vet the separate modules
         run: (cd compare/gatbench && go vet ./...)
       - run: go test ./gw/...
+      - name: the release tag checks
+        run: tools/tag-release-test.sh
 
   ui:
     runs-on: ubuntu-latest

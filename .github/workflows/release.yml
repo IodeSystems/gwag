@@ -1,21 +1,62 @@
+# A release of gwag. It runs only when started by hand (workflow_dispatch;
+# make tag starts it), never on a push or a tag. RELEASE.md: push the
+# release branch vX.Y.x; ci.yml passes on that commit; make tag
+# VERSION=vX.Y.Z-rc.N (or vX.Y.Z, on an rc's commit) checks ci, tags, and
+#   gh workflow run release.yml --ref vX.Y.x -f version=<the tag>
+# This workflow runs no tests of its own: it refuses a tag whose commit
+# ci.yml has not passed, and builds from that commit.
+# It leaves a DRAFT release (an rc's a prerelease) with checksums.txt
+# unsigned: the signing key is not in CI. The owner signs and publishes
+# the draft: make release VERSION=<the tag> (tools/sign-release.sh).
+# install.sh reads releases/latest, which skips drafts and prereleases.
+# The image is pushed here: :X.Y.Z (or :X.Y.Z-rc.N) always, :latest only
+# for the newest final.
 name: release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "the tag to release, vX.Y.Z or vX.Y.Z-rc.N (it must exist)"
+        required: true
 
 permissions:
-  contents: write
-  packages: write
+  contents: write # the draft release
+  packages: write # ghcr.io/iodesystems/gwag
+  actions: read # ci.yml's runs: did it pass on this commit
 
 jobs:
   goreleaser:
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }} # used as "$VERSION": never pasted into a script
     steps:
+      - name: the version
+        run: |
+          echo "$VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$' || { echo "not vX.Y.Z or vX.Y.Z-rc.N: $VERSION"; exit 1; }
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ inputs.version }}
           fetch-depth: 0
+      - name: ci passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&status=success" --jq '.total_count')
+          if [ "${n:-0}" -lt 1 ]; then
+            echo "ci.yml has not passed on $sha ($VERSION): push it to its vX.Y.x branch, wait for ci to pass, then tag that commit"
+            exit 1
+          fi
+          echo "ci.yml passed on $sha"
+      - name: the image's latest tag
+        # Only the newest final moves :latest; an rc or a patch to an
+        # older line does not.
+        run: |
+          newest=$( (git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true) | sort -V | tail -n1)
+          if [ "$newest" = "$VERSION" ]; then l=1; echo ":latest moves to $VERSION"; else l=0; echo ":latest stays ($newest)"; fi
+          echo "GWAG_LATEST=$l" >>"$GITHUB_ENV"
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -38,7 +79,7 @@ jobs:
         with:
           distribution: goreleaser
           version: "~> v2.12"
-          # workflow_dispatch has no tag: build a snapshot, publish nothing.
-          args: ${{ startsWith(github.ref, 'refs/tags/v') && 'release --clean' || 'release --clean --snapshot --skip=publish' }}
+          args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ inputs.version }}

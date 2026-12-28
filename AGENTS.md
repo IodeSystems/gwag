@@ -263,6 +263,16 @@ dependency tree, so gqlgen and grpc-gateway must not land in the root
 - `ui/dist/` — build artifacts
 - `docs/plan.md`, `docs/todo.md` — maintainer working docs
 
+## Branches and Releases
+
+`dev` is the development line: branch from it and land work there.
+`main` is the latest release and only ever fast-forwards to a final tag
+(`make tag` does it). A release is cut as `vX.Y.x` from dev, rc tags
+`vX.Y.Z-rc.N` go there once ci.yml passes, the final `vX.Y.Z` goes on the
+rc's commit, and `make release` signs `checksums.txt` (websign) and
+publishes. Tag and publish only with Carl's OK. See
+[`RELEASE.md`](./RELEASE.md).
+
 ## Commit Messages
 
 Follow the style of recent commits: `type(scope): summary` on the first

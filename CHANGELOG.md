@@ -9,6 +9,9 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+### Changed
+- Releases: development moves to `dev`; a release is cut as the branch `vX.Y.x`, tested as `vX.Y.Z-rc.N` tags (GitHub prereleases, image `:X.Y.Z-rc.N`, not `:latest`) and finalized on the rc's commit; `main` is the latest release. Each tag needs ci.yml to have passed on its commit. `checksums.txt` is signed with minisign (`checksums.txt.minisig`, trusted comment `gwag <version> checksums`, key `release/minisign.pub`). `:latest` moves only for the newest final. [`RELEASE.md`](./RELEASE.md).
+
 ## v2.14.2 — 2026-12-28
 
 Faster gRPC/Connect: required-field ops take the fast path, and Connect JSON requests to fast ops skip protojson.

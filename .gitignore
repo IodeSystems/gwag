@@ -35,3 +35,6 @@ __pycache__/
 # goreleaser output.
 /dist/
 plan/
+
+# websign enroll writes the proposer token here (tools/opsign.sh).
+.env.local

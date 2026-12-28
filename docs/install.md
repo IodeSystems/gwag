@@ -26,7 +26,11 @@ Manual install: download `gwag_<version>_<os>_<arch>.tar.gz` and
 `checksums.txt` from the
 [releases page](https://github.com/iodesystems/gwag/releases), check
 with `sha256sum -c --ignore-missing checksums.txt`, extract, and put
-`gwag` on `PATH`.
+`gwag` on `PATH`. Releases from v2.15 on also carry
+`checksums.txt.minisig`, a minisign signature of `checksums.txt` with the
+trusted comment `gwag <version> checksums`; check it first with
+`minisign -Vm checksums.txt -p minisign.pub`, where `minisign.pub` is the
+repository's `release/minisign.pub` (RELEASE.md "Signing").
 
 Release binaries embed the admin UI.
 
