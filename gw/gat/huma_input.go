@@ -57,7 +57,11 @@ func newInputCheck(api huma.API, op huma.Operation, inputType reflect.Type) *inp
 		if !doc.SkipValidateParams {
 			for _, p := range doc.Parameters {
 				path, ok := tagLookup[p.In+":"+p.Name]
-				if !ok || !c.constrained(p.Schema, map[*huma.Schema]bool{}) {
+				// A required query, header or cookie parameter is checked
+				// for presence even when its schema holds no constraint
+				// (a path parameter is always there: the route needs it).
+				presence := p.Required && p.In != "path"
+				if !ok || !presence && !c.constrained(p.Schema, map[*huma.Schema]bool{}) {
 					continue
 				}
 				c.params = append(c.params, paramCheck{name: p.Name, loc: p.In, required: p.Required, schema: p.Schema, path: path})
@@ -163,12 +167,19 @@ func (c *inputCheck) run(hctx huma.Context, in any, args map[string]any) error {
 	pb := huma.NewPathBuffer(make([]byte, 0, 64), 0)
 
 	for _, p := range c.params {
-		if raw, ok := args[p.name]; (!ok || raw == nil) && !p.required {
+		raw, ok := args[p.name]
+		sent := ok && raw != nil
+		if !sent && !p.required {
 			continue
 		}
 		pb.Reset()
 		pb.Push(p.loc)
 		pb.Push(p.name)
+		if !sent {
+			// huma's refusal for a required parameter not sent.
+			res.Add(pb, "", "required "+p.loc+" parameter is missing")
+			continue
+		}
 		f, err := fieldByPath(v, p.path)
 		if err != nil {
 			res.Add(pb, nil, err.Error())

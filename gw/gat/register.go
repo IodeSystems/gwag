@@ -144,6 +144,10 @@ func Register[I, O any](api huma.API, g *Gateway, op huma.Operation, handler fun
 		if !ok {
 			return nil, fmt.Errorf("gat: input type mismatch for %s: got %T", op.OperationID, in)
 		}
+		if c.fast && c.irOp != nil {
+			// huma reads an empty parameter as not sent (fast_bind.go).
+			args = dropEmptyParams(c.irOp, args)
+		}
 		call := func(ctx context.Context) (any, error) {
 			if err := check.apply(ctx, &opRef, typed, args); err != nil {
 				return nil, err

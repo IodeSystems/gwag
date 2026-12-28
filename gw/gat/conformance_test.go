@@ -708,6 +708,19 @@ type cQueryRequired struct {
 	Q string `query:"q" required:"true"`
 }
 
+type cQueryMinLength struct {
+	Q string `query:"q" minLength:"2"`
+	E string `query:"e" enum:"a,b"`
+	N int64  `query:"n" minimum:"1"`
+}
+
+type cBodyMinLength struct {
+	Body struct {
+		Name string `json:"name" minLength:"2"`
+		Must string `json:"must"`
+	}
+}
+
 type cPath struct {
 	ID string `path:"id" pattern:"^[a-z]+$"`
 	N  int    `path:"n"`
@@ -804,6 +817,22 @@ func conformanceCases() []confCase {
 			query: url.Values{"limit": {"50"}}, args: map[string]any{"limit": 50}},
 		{name: "query/required-missing", register: confOp[cQueryRequired](http.MethodGet, "/conf"), method: http.MethodGet,
 			args: map[string]any{}},
+		{name: "query/required-empty", register: confOp[cQueryRequired](http.MethodGet, "/conf"), method: http.MethodGet,
+			query: url.Values{"q": {""}}, args: map[string]any{"q": ""}},
+		{name: "query/minLength-empty", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
+			query: url.Values{"q": {""}}, args: map[string]any{"q": ""}},
+		{name: "query/minLength-short", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
+			query: url.Values{"q": {"x"}}, args: map[string]any{"q": "x"}},
+		{name: "query/enum-empty", gap: "by design: a GraphQL enum has no empty value", grpcGap: "by design: a proto enum has no empty value", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
+			query: url.Values{"e": {""}}, args: map[string]any{"e": ""}},
+		{name: "query/enum-outside", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
+			query: url.Values{"e": {"z"}}, args: map[string]any{"e": "z"}},
+		{name: "query/minimum-zero", grpcGap: "proto shape: a zero int64 is not sent without presence, so it is not validated", register: confOp[cQueryMinLength](http.MethodGet, "/conf"), method: http.MethodGet,
+			query: url.Values{"n": {"0"}}, args: map[string]any{"n": 0}},
+		{name: "body/minLength-empty", register: confOp[cBodyMinLength](http.MethodPost, "/conf"),
+			args: map[string]any{"body": map[string]any{"name": "", "must": "m"}}},
+		{name: "body/required-empty", grpcGap: "proto shape: an empty string is not sent without presence, so a required one is missing", register: confOp[cBodyMinLength](http.MethodPost, "/conf"),
+			args: map[string]any{"body": map[string]any{"name": "nn", "must": ""}}},
 		{name: "query/default-list", register: confOp[cQueryDefaultList](http.MethodGet, "/conf"), method: http.MethodGet,
 			args: map[string]any{}},
 		{name: "path/values", register: confOp[cPath](http.MethodGet, "/conf/{id}/{n}"), method: http.MethodGet,

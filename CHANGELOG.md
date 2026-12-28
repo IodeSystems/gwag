@@ -9,6 +9,9 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+### Fixed
+- gat fast path (v2.14.0): an empty query argument was validated as a value, where huma reads it as not sent. A required query parameter sent as `""` reached the handler (huma refuses it, 422 "required query parameter is missing"), and `minLength` / `enum` refused an empty optional one huma lets through. A required query, header or cookie parameter not sent is refused as huma does on the non-pipeline paths too. The conformance suites gain empty-value, `minLength`, `enum` and `minimum` cases, run with the fast path on and off.
+
 ## v2.14.0 — 2026-12-27
 
 Answers read alike over REST, GraphQL and gRPC (exact int64 and uint64, JSON values and enums over gRPC), checked by a new answer conformance suite. A fast path brings simple GraphQL calls back to about 70 µs, gated on the conformance suites. Opt-in proto3 presence for gRPC. Proto clients of a `uint64` field regenerate (see Changed).

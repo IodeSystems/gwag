@@ -3,10 +3,13 @@ package gat
 import (
 	"encoding"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
 // The fast path: gat's own binding (bindInput, then huma's input checks)
@@ -224,4 +227,25 @@ func requiresAny(s *huma.Schema, reg huma.Registry, seen map[*huma.Schema]bool) 
 		return true
 	}
 	return requiresAny(s.Items, reg, seen)
+}
+
+// dropEmptyParams returns args without the empty query arguments: huma reads an empty parameter value as not sent, so a
+// required one is refused as missing and the others are not validated.
+// The fast path binds from args, so it drops them first. args is copied
+// only when there is one to drop.
+func dropEmptyParams(op *ir.Operation, args map[string]any) map[string]any {
+	out, cloned := args, false
+	for _, a := range op.Args {
+		if !strings.EqualFold(a.OpenAPILocation, "query") {
+			continue
+		}
+		if v, ok := args[a.Name]; !ok || v != "" {
+			continue
+		}
+		if !cloned {
+			out, cloned = maps.Clone(args), true
+		}
+		delete(out, a.Name)
+	}
+	return out
 }
