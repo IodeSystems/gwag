@@ -266,14 +266,16 @@ func (c *inputCheck) fieldErrors(errs []error) []fieldError {
 // in GraphQL argument terms: the body is the body arg, other parameters
 // are args named after the parameter (their location prefix drops), and
 // list indexes become dot segments: `body.items.1.name`.
-func (c *inputCheck) argPath(loc string) string {
+func (c *inputCheck) argPath(loc string) string { return argPathFor(c.bodyArg, loc) }
+
+func argPathFor(bodyArg, loc string) string {
 	head, rest, _ := strings.Cut(loc, ".")
 	switch head {
 	case "query", "path", "header", "cookie":
 		loc = rest
 	case "body":
-		if c.bodyArg != "" {
-			loc = strings.TrimSuffix(c.bodyArg+"."+rest, ".")
+		if bodyArg != "" {
+			loc = strings.TrimSuffix(bodyArg+"."+rest, ".")
 		}
 	}
 	if !strings.Contains(loc, "[") {

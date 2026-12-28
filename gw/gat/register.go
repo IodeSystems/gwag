@@ -47,6 +47,7 @@ type capturedOp struct {
 	// ingested.
 	doc     *huma.OpenAPI
 	claimed bool
+	pipelineState
 }
 
 // StrictRegister(true) makes Register, RegisterSSE or Subscribe after
@@ -92,7 +93,14 @@ func (g *Gateway) lateRegister(fn, opID string) bool {
 //
 // Stability: stable
 func Register[I, O any](api huma.API, g *Gateway, op huma.Operation, handler func(context.Context, *I) (*O, error)) {
-	huma.Register(api, op, handler)
+	c := &capturedOp{}
+	if teeable(api, op) {
+		tee := newTeeAPI(api)
+		huma.Register(tee, op, wrapForPipeline(c, handler))
+		c.pipeline, c.pipelineOp = tee.adapter.handler, tee.adapter.op
+	} else {
+		huma.Register(api, op, handler)
+	}
 	if g.lateRegister("Register", op.OperationID) {
 		return
 	}
@@ -104,31 +112,34 @@ func Register[I, O any](api huma.API, g *Gateway, op huma.Operation, handler fun
 	opRef := op
 	inputType := reflect.TypeOf((*I)(nil)).Elem()
 	check := newInputCheck(api, op, inputType)
-	g.captured = append(g.captured, &capturedOp{
-		op:           op,
-		inputType:    inputType,
-		outputType:   reflect.TypeOf((*O)(nil)).Elem(),
-		hdr:          newOutputHeaderPlan(reflect.TypeOf((*O)(nil)).Elem()),
-		doc:          api.OpenAPI(),
-		check:        check,
-		needsRequest: len(chain) > 0 || check != nil,
-		invoke: func(ctx context.Context, in any, args map[string]any) (any, error) {
-			typed, ok := in.(*I)
-			if !ok {
-				return nil, fmt.Errorf("gat: input type mismatch for %s: got %T", op.OperationID, in)
+	c.op = op
+	c.inputType = inputType
+	c.outputType = reflect.TypeOf((*O)(nil)).Elem()
+	c.hdr = newOutputHeaderPlan(c.outputType)
+	c.doc = api.OpenAPI()
+	c.check = check
+	c.needsRequest = len(chain) > 0 || check != nil
+	c.invoke = func(ctx context.Context, in any, args map[string]any) (any, error) {
+		if in == nil && c.pipeline != nil {
+			// One decode: huma's pipeline binds args (see huma_pipeline.go).
+			return c.runPipeline(ctx, args)
+		}
+		typed, ok := in.(*I)
+		if !ok {
+			return nil, fmt.Errorf("gat: input type mismatch for %s: got %T", op.OperationID, in)
+		}
+		call := func(ctx context.Context) (any, error) {
+			if err := check.apply(ctx, &opRef, typed, args); err != nil {
+				return nil, err
 			}
-			call := func(ctx context.Context) (any, error) {
-				if err := check.apply(ctx, &opRef, typed, args); err != nil {
-					return nil, err
-				}
-				return handler(ctx, typed)
-			}
-			if len(chain) == 0 {
-				return call(ctx)
-			}
-			return runHumaMiddlewares(ctx, chain, &opRef, call)
-		},
-	})
+			return handler(ctx, typed)
+		}
+		if len(chain) == 0 {
+			return call(ctx)
+		}
+		return runHumaMiddlewares(ctx, chain, &opRef, call)
+	}
+	g.captured = append(g.captured, c)
 }
 
 // RegisterHuma finalizes a paired-mode gateway: ingests huma's

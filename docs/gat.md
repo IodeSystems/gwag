@@ -1185,16 +1185,24 @@ test against a failure mode that otherwise ships silently.
   router applies to gat's GraphQL/gRPC routes, since they ride on the
   same handler chain. huma middlewares (`api.UseMiddleware` and
   `huma.Operation.Middlewares`) captured by `gat.Register` run on every
-  in-process call, in huma's order. On those calls the middleware sees
-  the transport request's headers (GraphQL HTTP request, or the gRPC
-  call's headers), the op's `Method()`, an empty `Param()` and an
-  empty `BodyReader()`. A middleware that writes an error instead of
-  calling `next` becomes the field's GraphQL error or the gRPC status.
-- huma's input checks run on in-process calls too, after the
-  middlewares, as over REST: parameter and body schema validation
-  (`maxLength`, `pattern`, `minimum`, `enum`, formats, ...) and input
-  `Resolve` methods (`huma.Resolver`, `huma.ResolverWithPath`, nested
-  ones included). A failure is a 422 (or the status a Resolver error
-  carries) in GraphQL `extensions.status`, and the mapped gRPC code.
-  An argument the client did not send is not validated unless it is
-  required; over gRPC an unset proto3 field counts as not sent.
+  in-process call, in huma's order. A middleware that writes an error
+  instead of calling `next` becomes the field's GraphQL error or the
+  gRPC status.
+- A GraphQL call to an op registered with `gat.Register` runs huma's
+  own request pipeline: gat builds the request from the field's
+  arguments (path, query and cookie arguments; the body argument as
+  JSON) and the GraphQL HTTP request's headers, and huma parses,
+  applies `default` tags, validates and runs input `Resolve` methods
+  exactly as over REST. Header parameters have no GraphQL argument:
+  they are read from the GraphQL request's headers. A refusal is a 422
+  (or the status a Resolver error carries) in GraphQL
+  `extensions.status`, with per-field `extensions.fields`. The
+  middleware sees the op's `Method()`, `Param()` and URL, and the
+  body. `gw/gat/conformance_test.go` checks that a GraphQL call hands
+  the handler what the same REST call does.
+- gRPC calls, `RegisterSSE` and `Subscribe` still bind with gat's own
+  rules, then run huma's input checks (parameter and body schema
+  validation and `Resolve` methods): an argument the client did not
+  send is not validated unless it is required; over gRPC an unset
+  proto3 field counts as not sent. `default` tags are not applied
+  there.

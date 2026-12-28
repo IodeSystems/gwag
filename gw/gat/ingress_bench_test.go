@@ -333,3 +333,21 @@ func BenchmarkGatIngressCreate_ConnectJSON(b *testing.B) {
 		serveOK(b, mux, newConnectReq(proc, body))
 	}
 }
+
+func BenchmarkGatIngressCreate_GraphQL(b *testing.B) {
+	mux := benchGateway(b)
+	var rows strings.Builder
+	for i := 0; i < 25; i++ {
+		if i > 0 {
+			rows.WriteByte(',')
+		}
+		fmt.Fprintf(&rows, `{id: "p%d", name: "Project %d"}`, i, i)
+	}
+	q := `mutation { Bench { createProjects(body: {projects: [` + rows.String() + `]}) { created } } }`
+	serveOK(b, mux, newGraphQLReq(q))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		serveOK(b, mux, newGraphQLReq(q))
+	}
+}

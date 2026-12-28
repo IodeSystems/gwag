@@ -46,14 +46,16 @@ func bodyArgOf(op *ir.Operation) string {
 // (ObserveDispatch / HookDispatch) wraps captured.invoke instead, so
 // gRPC calls, which invoke directly, are observed the same way.
 func (d *inprocDispatcher) Dispatch(ctx context.Context, args map[string]any) (any, error) {
-	inPtr := reflect.New(d.captured.inputType)
-	in := inPtr.Elem()
-
-	if err := bindInput(in, d.op, args, d.bodyArg); err != nil {
-		return nil, fmt.Errorf("gat: bind input for %s: %w", d.op.Name, err)
+	var in any // nil: huma's pipeline binds args (huma_pipeline.go)
+	if d.captured.pipeline == nil {
+		inPtr := reflect.New(d.captured.inputType)
+		if err := bindInput(inPtr.Elem(), d.op, args, d.bodyArg); err != nil {
+			return nil, fmt.Errorf("gat: bind input for %s: %w", d.op.Name, err)
+		}
+		in = inPtr.Interface()
 	}
 
-	out, err := d.captured.invoke(ctx, inPtr.Interface(), args)
+	out, err := d.captured.invoke(ctx, in, args)
 	// Hand the output's response headers (Set-Cookie, cache headers) to
 	// the GraphQL HTTP layer, which combines them for the one response
 	// (no-op on transports without a sink).
