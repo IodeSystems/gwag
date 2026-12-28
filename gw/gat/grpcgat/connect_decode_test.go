@@ -716,10 +716,12 @@ func TestDecodePlan_FormsForRealGatOperations(t *testing.T) {
 		}) (*struct{ Body struct{ Names []string } }, error) {
 			return nil, nil
 		})
+	// omitempty: a required field is checked for presence against the
+	// request's args, which only the dynamicpb path gives (wireDecoderFor).
 	type createBody struct {
-		Name  string   `json:"name"`
-		Count int      `json:"count"`
-		Tags  []string `json:"tags"`
+		Name  string   `json:"name,omitempty"`
+		Count int      `json:"count,omitempty"`
+		Tags  []string `json:"tags,omitempty"`
 	}
 	gat.Register(api, g, huma.Operation{OperationID: "createThing", Method: http.MethodPost, Path: "/things"},
 		func(ctx context.Context, in *struct {

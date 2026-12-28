@@ -113,7 +113,7 @@ func Register[I, O any](api huma.API, g *Gateway, op huma.Operation, handler fun
 		huma.Register(tee.on(op), op, wrapForPipeline(c, handler))
 		c.pipeline, c.pipelineOp = tee.adapter.handler, tee.adapter.op
 		c.fast = fastBind && fastBindable(reflect.TypeFor[I]())
-		c.fastGRPC = c.fast && fastOverGRPC(reflect.TypeFor[I](), c.pipelineOp, api.OpenAPI().Components.Schemas)
+		c.fastGRPC = c.fast && fastOverGRPC(reflect.TypeFor[I](), c.pipelineOp)
 	} else {
 		huma.Register(api, op, handler)
 	}

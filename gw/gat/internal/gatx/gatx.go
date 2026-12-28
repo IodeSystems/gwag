@@ -28,6 +28,10 @@ type Op struct {
 	Invoke func(ctx context.Context, in any, args map[string]any) (any, error)
 	// Pipelined is set when Invoke(ctx, nil, args) runs huma's pipeline.
 	Pipelined bool
+	// Fast is set for an op huma registered that gat binds itself (the
+	// fast path): its args are the ones huma's pipeline would read (JSON
+	// names, external enum names), and its input check reads them.
+	Fast bool
 }
 
 type protoArgsKey struct{}

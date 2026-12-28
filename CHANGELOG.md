@@ -9,6 +9,9 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+### Changed
+- gat fast path over gRPC/Connect: an op with a required field or parameter takes it too (it kept huma's pipeline). Connect point lookup about 41 → 17 µs, create about 220 → 100 µs (903 → 535 allocs). A required body property not sent is refused as huma's pipeline refuses it, over GraphQL as well ("expected required property … to be present").
+
 ## v2.14.1 — 2026-12-28
 
 A fast-path fix: an empty query argument is read as not sent, as huma reads it.

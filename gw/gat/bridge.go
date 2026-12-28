@@ -39,6 +39,7 @@ func (g *Gateway) view() *gatx.View {
 			NeedsRequest: c.needsRequest,
 			Invoke:       c.invoke,
 			Pipelined:    c.pipeline != nil && !c.fastGRPC,
+			Fast:         c.pipeline != nil && c.fastGRPC,
 		})
 	}
 	for _, s := range g.subs {

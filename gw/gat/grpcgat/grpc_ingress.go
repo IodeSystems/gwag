@@ -213,7 +213,7 @@ func httpStatusToConnectCode(status int) connect.Code {
 // connectUnary builds the typed unary handler that bridges
 // dynamicpb messages to the captured huma handler.
 func connectUnary(srv *Server, cap *gatx.Op, md protoreflect.MethodDescriptor, procedure string) func(context.Context, *connect.Request[wireRequest]) (*connect.Response[wireResult], error) {
-	bind := newConnectBinder(cap.Input, cap.IROp, md)
+	bind := newConnectBinder(cap.Input, cap.IROp, md, cap.Fast)
 	call := Call{Procedure: procedure}
 
 	// Plan the response against the operation's types. A nil plan is
@@ -252,6 +252,8 @@ func connectUnary(srv *Server, cap *gatx.Op, md protoreflect.MethodDescriptor, p
 			// One decode: huma's pipeline binds the message's args.
 			args = messageToPipelineArgs(req.Msg.message())
 			ctx = gatx.WithProtoArgs(ctx)
+		case cap.Checked && cap.Fast:
+			args = messageToPipelineArgs(req.Msg.message())
 		case cap.Checked:
 			args = messageToArgs(req.Msg.message())
 		}
@@ -304,7 +306,13 @@ func wrapResponseValue(body any) any {
 // request message → a fresh *I for the handler. The body arg and the
 // field plan are properties of the operation, not the request, so
 // they are resolved once here rather than per call.
-func newConnectBinder(inputType reflect.Type, irOp *ir.Operation, md protoreflect.MethodDescriptor) func(*dynamicpb.Message) (any, error) {
+// fast: bind from the args huma's pipeline would read (messageToPipelineArgs),
+// as the fast path does on GraphQL.
+func newConnectBinder(inputType reflect.Type, irOp *ir.Operation, md protoreflect.MethodDescriptor, fast bool) func(*dynamicpb.Message) (any, error) {
+	toArgs := messageToArgs
+	if fast {
+		toArgs = messageToPipelineArgs
+	}
 	bodyArg := gatx.BodyArgOf(irOp)
 	inPlan := buildBindPlan(inputType, irOp, bodyArg, md.Input())
 	opName := md.Name()
@@ -325,7 +333,7 @@ func newConnectBinder(inputType reflect.Type, irOp *ir.Operation, md protoreflec
 			// used to go protojson.Marshal → json.Unmarshal;
 			// messageToArgs reproduces that output exactly, pinned
 			// against protojson in connect_args_test.go.
-			if err := gatx.BindInput(in, irOp, messageToArgs(msg), bodyArg); err != nil {
+			if err := gatx.BindInput(in, irOp, toArgs(msg), bodyArg); err != nil {
 				return nil, connect.NewError(connect.CodeInvalidArgument,
 					fmt.Errorf("bind %s: %w", opName, err))
 			}

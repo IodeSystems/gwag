@@ -15,7 +15,7 @@ import (
 // The run is synchronous here, so the middleware chain wraps the whole
 // stream, as it does over REST.
 func connectStream(srv *Server, s *gatx.Stream, md protoreflect.MethodDescriptor, procedure string) func(context.Context, *connect.Request[wireRequest], *connect.ServerStream[dynamicpb.Message]) error {
-	bind := newConnectBinder(s.Input, s.IROp, md)
+	bind := newConnectBinder(s.Input, s.IROp, md, false)
 	out := md.Output()
 	call := Call{Procedure: procedure, Streaming: true}
 	return func(ctx context.Context, req *connect.Request[wireRequest], stream *connect.ServerStream[dynamicpb.Message]) error {

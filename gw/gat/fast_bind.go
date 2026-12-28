@@ -164,30 +164,12 @@ func fastValue(t reflect.Type, seen map[reflect.Type]bool) bool {
 }
 
 // fastOverGRPC reports whether a fast op takes the fast path over gRPC
-// too. grpcgat's own decoders refuse no missing required field (proto3
-// cannot tell one from a zero value) and do not shadow embedded field
-// names as encoding/json does, so an op with either keeps huma's
-// pipeline there.
-func fastOverGRPC(t reflect.Type, op *huma.Operation, reg huma.Registry) bool {
-	if op == nil || embeds(t, map[reflect.Type]bool{}) {
-		return false
-	}
-	for _, p := range op.Parameters {
-		if p != nil && p.Required {
-			return false
-		}
-	}
-	if rb := op.RequestBody; rb != nil {
-		if rb.Required {
-			return false
-		}
-		for _, mt := range rb.Content {
-			if mt != nil && requiresAny(mt.Schema, reg, map[*huma.Schema]bool{}) {
-				return false
-			}
-		}
-	}
-	return true
+// too. grpcgat's own decoders do not shadow embedded field names as
+// encoding/json does, so an op that embeds keeps huma's pipeline there.
+// A required field is checked for presence against the request's args
+// (inputCheck.present), as huma's pipeline sees them.
+func fastOverGRPC(t reflect.Type, op *huma.Operation) bool {
+	return op != nil && !embeds(t, map[reflect.Type]bool{})
 }
 
 func embeds(t reflect.Type, seen map[reflect.Type]bool) bool {

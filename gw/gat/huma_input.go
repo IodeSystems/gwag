@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/validation"
 )
 
 // inputCheck runs the request checks huma.Register runs between the
@@ -43,6 +44,9 @@ type bodyCheck struct {
 	path     []int
 	schema   *huma.Schema
 	required bool
+	// values: the schema has a constraint on values (constrained).
+	// Without one only presence is checked.
+	values bool
 }
 
 // newInputCheck plans the checks for op as huma documented it on api.
@@ -68,8 +72,11 @@ func newInputCheck(api huma.API, op huma.Operation, inputType reflect.Type) *inp
 			}
 		}
 		if !doc.SkipValidateBody && doc.RequestBody != nil && bodyIdx != nil {
-			if mt := doc.RequestBody.Content["application/json"]; mt != nil && c.constrained(mt.Schema, map[*huma.Schema]bool{}) {
-				c.body = &bodyCheck{path: bodyIdx, schema: mt.Schema, required: doc.RequestBody.Required}
+			if mt := doc.RequestBody.Content["application/json"]; mt != nil {
+				values := c.constrained(mt.Schema, map[*huma.Schema]bool{})
+				if values || requiresAny(mt.Schema, c.registry, map[*huma.Schema]bool{}) {
+					c.body = &bodyCheck{path: bodyIdx, schema: mt.Schema, required: doc.RequestBody.Required, values: values}
+				}
 			}
 		}
 	}
@@ -198,7 +205,12 @@ func (c *inputCheck) run(hctx huma.Context, in any, args map[string]any) error {
 		if c.bodyArg == "" {
 			raw = nil
 		}
-		if raw != nil || c.body.required {
+		if raw != nil {
+			pb.Reset()
+			pb.Push("body")
+			c.present(raw, c.body.schema, pb, res)
+		}
+		if (raw != nil || c.body.required) && c.body.values {
 			pb.Reset()
 			pb.Push("body")
 			f, err := fieldByPath(v, c.body.path)
@@ -321,6 +333,45 @@ func jsonValue(v any) (any, error) {
 // the struct filled in is not validated as if it were sent. Required
 // properties stay: GraphQL always sends them, and an absent proto3
 // field is its zero value.
+// present refuses, as huma does, a required property that raw, the body
+// as the transport sent it, does not hold. The bound value cannot tell:
+// a property not sent is its zero value there. GraphQL's non-null
+// arguments hold every one; proto3 does not send a zero value.
+func (c *inputCheck) present(raw any, s *huma.Schema, pb *huma.PathBuffer, res *huma.ValidateResult) {
+	if s != nil && s.Ref != "" {
+		s = c.registry.SchemaFromRef(s.Ref)
+	}
+	if s == nil {
+		return
+	}
+	switch r := raw.(type) {
+	case map[string]any:
+		for _, k := range s.Required {
+			if v, ok := r[k]; !ok || v == nil {
+				res.Add(pb, r, fmt.Sprintf(validation.MsgExpectedRequiredProperty, k))
+			}
+		}
+		for k, v := range r {
+			child := s.Properties[k]
+			if child == nil {
+				child, _ = s.AdditionalProperties.(*huma.Schema)
+			}
+			if child == nil || v == nil {
+				continue
+			}
+			pb.Push(k)
+			c.present(v, child, pb, res)
+			pb.Pop()
+		}
+	case []any:
+		for i, v := range r {
+			pb.PushIndex(i)
+			c.present(v, s.Items, pb, res)
+			pb.Pop()
+		}
+	}
+}
+
 func (c *inputCheck) prune(val, raw any, s *huma.Schema) any {
 	if s != nil && s.Ref != "" {
 		s = c.registry.SchemaFromRef(s.Ref)

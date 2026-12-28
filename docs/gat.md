@@ -1219,9 +1219,11 @@ test against a failure mode that otherwise ships silently.
   header or cookie parameter, `[]byte` / `json.RawMessage`, a type
   with `UnmarshalJSON` or `UnmarshalText` (`time.Time`), `any`, an
   integer narrower than 64 bits other than `int32`, an unsigned
-  integer, a Resolver. Over gRPC the op also needs no required field
-  or parameter and no embedded struct (proto3 cannot tell a missing
-  field from a zero value). `gw/gat/fast_bind.go` decides; the
+  integer, a Resolver. Over gRPC the op also needs no embedded struct
+  (grpcgat's decoders do not shadow names as `encoding/json` does); a
+  required field is checked for presence against the request as huma's
+  pipeline reads it, so a zero proto3 leaves off the wire is refused
+  as missing there too. `gw/gat/fast_bind.go` decides; the
   conformance suites run with it on and off, and fail when a fast op
   binds differently.
 - Answers: `answer_conformance_test.go` checks an op's answer reads
