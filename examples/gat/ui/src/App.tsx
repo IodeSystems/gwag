@@ -9,7 +9,7 @@ import { client } from './client'
 // every UI mismatch on the next save.
 const ListProjectsDoc = graphql(/* GraphQL */ `
   query ListProjects {
-    projects {
+    Projects {
       listProjects {
         projects {
           id
@@ -26,7 +26,7 @@ const ListProjectsDoc = graphql(/* GraphQL */ `
 // fetches what it needs.
 const GetProjectDoc = graphql(/* GraphQL */ `
   query GetProject($id: String!) {
-    projects {
+    Projects {
       getProject(id: $id) {
         id
         name
@@ -49,14 +49,14 @@ export function App() {
   useEffect(() => {
     client.request(ListProjectsDoc)
       .then(res => {
-        setList(res.projects?.listProjects?.projects ?? [])
+        setList(res.Projects?.listProjects?.projects ?? [])
       })
       .catch(e => setError(String(e)))
   }, [])
 
   function select(id: string) {
     client.request(GetProjectDoc, { id })
-      .then(res => setSelected(res.projects?.getProject ?? null))
+      .then(res => setSelected(res.Projects?.getProject ?? null))
       .catch(e => setError(String(e)))
   }
 
