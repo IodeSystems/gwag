@@ -139,6 +139,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 							connect.WithSchema(md),
 							connect.WithRequestInitializer(newRequestInitializer(nil)),
 							connect.WithCodec(fastProtoCodec{}),
+							connect.WithHandlerOptions(jsonCodecs...),
 						))
 					} else {
 						mux.Handle(prefix+procedure, connect.NewUnaryHandler(
@@ -147,6 +148,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 							connect.WithSchema(md),
 							connect.WithRequestInitializer(newRequestInitializer(nil)),
 							connect.WithCodec(fastProtoCodec{}),
+							connect.WithHandlerOptions(jsonCodecs...),
 						))
 					}
 					continue
@@ -158,6 +160,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 						connect.WithSchema(md),
 						connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(st.Input, st.IROp, st.Checked || st.Pipelined, md))),
 						connect.WithCodec(fastProtoCodec{}),
+						connect.WithHandlerOptions(jsonCodecs...),
 					))
 					continue
 				}
@@ -171,6 +174,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 					connect.WithSchema(md),
 					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked || cap.Pipelined, md))),
 					connect.WithCodec(fastProtoCodec{}),
+					connect.WithHandlerOptions(jsonCodecs...),
 				)
 				mux.Handle(prefix+procedure, handler)
 			}

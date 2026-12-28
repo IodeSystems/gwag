@@ -43,15 +43,18 @@ func messageToArgs(msg *dynamicpb.Message) map[string]any {
 	return rangeToMap(msg)
 }
 
-// rangeToMap walks the populated fields of m. Range visits only what
-// is set, which is exactly the EmitUnpopulated: false contract, and
-// avoids the descriptor-wide scan protocodec.MessageToMap does.
+// rangeToMap walks the populated fields of m (Has: what Range visits),
+// which is exactly the EmitUnpopulated: false contract. A loop, not
+// Range, whose closure escapes once per message.
 func rangeToMap(m protoreflect.Message) map[string]any {
-	out := make(map[string]any, m.Descriptor().Fields().Len())
-	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
-		out[string(fd.Name())] = fieldToAny(fd, v)
-		return true
-	})
+	fields := m.Descriptor().Fields()
+	out := make(map[string]any, fields.Len())
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		if m.Has(fd) {
+			out[string(fd.Name())] = fieldToAny(fd, m.Get(fd))
+		}
+	}
 	return out
 }
 
@@ -159,15 +162,21 @@ func messageToPipelineArgs(msg *dynamicpb.Message) map[string]any {
 }
 
 func pipelineMap(m protoreflect.Message) map[string]any {
-	out := make(map[string]any, m.Descriptor().Fields().Len())
-	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+	// A loop over the fields, not Range: Range's closure escapes, one
+	// allocation per message. Has is what Range visits (populated).
+	fields := m.Descriptor().Fields()
+	out := make(map[string]any, fields.Len())
+	for i := range fields.Len() {
+		fd := fields.Get(i)
+		if !m.Has(fd) {
+			continue
+		}
 		key := string(fd.Name())
 		if fd.HasJSONName() {
 			key = fd.JSONName()
 		}
-		out[key] = pipelineField(fd, v)
-		return true
-	})
+		out[key] = pipelineField(fd, m.Get(fd))
+	}
 	return out
 }
 

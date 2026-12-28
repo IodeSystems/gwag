@@ -14,8 +14,11 @@ package grpcgat
 // AllowPartial skips it. Everything else is the stock behaviour.
 
 import (
+	"errors"
 	"fmt"
 
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -69,4 +72,45 @@ func (fastProtoCodec) Unmarshal(data []byte, msg any) error {
 	// initialized message per request, and reusing one across requests
 	// would leak state between callers.
 	return proto.UnmarshalOptions{AllowPartial: true, Merge: false}.Unmarshal(data, pm)
+}
+
+// fastJSONCodec is connect's stock protojson codec (DiscardUnknown on
+// the way in, a zero-length payload refused) with AllowPartial both
+// ways, for the reason fastProtoCodec has it: the check walks the
+// dynamicpb message reflectively and cannot find a missing required
+// field in proto3. It is registered under both names the stock codec
+// takes.
+type fastJSONCodec struct{ name string }
+
+var jsonCodecs = []connect.HandlerOption{
+	connect.WithCodec(fastJSONCodec{name: "json"}),
+	connect.WithCodec(fastJSONCodec{name: "json; charset=utf-8"}),
+}
+
+func (c fastJSONCodec) Name() string { return c.name }
+
+func (fastJSONCodec) IsBinary() bool { return false }
+
+func (c fastJSONCodec) Marshal(msg any) ([]byte, error) { return c.MarshalAppend(nil, msg) }
+
+func (fastJSONCodec) MarshalAppend(dst []byte, msg any) ([]byte, error) {
+	pm, ok := msg.(proto.Message)
+	if !ok {
+		return nil, fmt.Errorf("gat: %T does not implement proto.Message", msg)
+	}
+	return protojson.MarshalOptions{AllowPartial: true}.MarshalAppend(dst, pm)
+}
+
+func (fastJSONCodec) Unmarshal(data []byte, msg any) error {
+	pm, ok := msg.(proto.Message)
+	if !ok {
+		return fmt.Errorf("gat: %T does not implement proto.Message", msg)
+	}
+	if len(data) == 0 {
+		return errors.New("zero-length payload is not a valid JSON object")
+	}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: true, AllowPartial: true}).Unmarshal(data, pm); err != nil {
+		return fmt.Errorf("unmarshal into %T: %w", msg, err)
+	}
+	return nil
 }
