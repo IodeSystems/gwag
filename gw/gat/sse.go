@@ -46,7 +46,20 @@ import (
 //
 // Stability: stable
 func RegisterSSE[I any](api huma.API, g *Gateway, op huma.Operation, eventTypeMap map[string]any, f func(ctx context.Context, input *I, send sse.Sender)) {
-	sse.Register(api, op, eventTypeMap, f)
+	st := &streamOp{}
+	if teeable(api, op) {
+		tee := newTeeAPI(api)
+		sse.Register(tee, op, eventTypeMap, func(ctx context.Context, in *I, send sse.Sender) {
+			if slot := takeStream(ctx, st); slot != nil {
+				slot.err = slot.body(ctx, in)
+				return
+			}
+			f(ctx, in, send)
+		})
+		st.pipeline, st.pipelineOp = tee.adapter.handler, tee.adapter.op
+	} else {
+		sse.Register(api, op, eventTypeMap, f)
+	}
 	if g.lateRegister("RegisterSSE", op.OperationID) {
 		return
 	}
@@ -71,7 +84,27 @@ func RegisterSSE[I any](api huma.API, g *Gateway, op huma.Operation, eventTypeMa
 	opRef := op
 	inputType := reflect.TypeOf((*I)(nil)).Elem()
 	check := newInputCheck(api, op, inputType)
+	stream := func(ctx context.Context, typed *I, started func(), emit func(any) error) {
+		started()
+		f(ctx, typed, func(m sse.Message) error {
+			if m.Data == nil {
+				return nil // comment / heartbeat: an SSE wire detail
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return emit(m.Data)
+		})
+	}
 	run := func(ctx context.Context, in any, args map[string]any, started func(), emit func(any) error) error {
+		if in == nil && st.pipeline != nil {
+			// One decode: huma's closure (middlewares included) binds args
+			// and runs the stream (see huma_pipeline.go).
+			return st.runStreamPipeline(ctx, args, func(ctx context.Context, in any) error {
+				stream(ctx, in.(*I), started, emit)
+				return nil
+			})
+		}
 		typed, ok := in.(*I)
 		if !ok {
 			return fmt.Errorf("gat: input type mismatch for %s: got %T", op.OperationID, in)
@@ -80,25 +113,15 @@ func RegisterSSE[I any](api huma.API, g *Gateway, op huma.Operation, eventTypeMa
 			if err := check.apply(ctx, &opRef, typed, args); err != nil {
 				return err
 			}
-			started()
-			f(ctx, typed, func(m sse.Message) error {
-				if m.Data == nil {
-					return nil // comment / heartbeat: an SSE wire detail
-				}
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				return emit(m.Data)
-			})
+			stream(ctx, typed, started, emit)
 			return nil
 		})
 	}
-	g.subs = append(g.subs, &streamOp{
-		op:        op,
-		inputType: inputType,
-		doc:       api.OpenAPI(),
-		events:    events,
-		run:       run,
-		check:     check,
-	})
+	st.op = op
+	st.inputType = inputType
+	st.doc = api.OpenAPI()
+	st.events = events
+	st.run = run
+	st.check = check
+	g.subs = append(g.subs, st)
 }

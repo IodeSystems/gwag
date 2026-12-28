@@ -26,8 +26,15 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
+	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
+	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
 )
 
 type confCase struct {
@@ -39,7 +46,8 @@ type confCase struct {
 	query    url.Values     // REST query
 	header   http.Header    // sent on both requests
 	args     map[string]any // GraphQL args; "body" is also the REST body
-	gap      string         // known mismatch, with the reason
+	gap      string         // known GraphQL mismatch, with the reason
+	grpcGap  string         // known gRPC mismatch, with the reason
 }
 
 func confOp[I any](method, path string) func(huma.API, *gat.Gateway, *any) {
@@ -266,22 +274,22 @@ func mustMarshal(t *testing.T, v any) []byte {
 
 // conforms reports whether g did what r did: the same input, or a refusal
 // on both. A refusal's status is compared when GraphQL carries one.
-func conforms(r, g outcome) (bool, string) {
+func conforms(r, g outcome, name string) (bool, string) {
 	switch {
 	case r.called && g.called:
 		if reflect.DeepEqual(r.input, g.input) {
 			return true, ""
 		}
-		return false, fmt.Sprintf("input differs\n  rest:    %#v\n  graphql: %#v", r.input, g.input)
+		return false, fmt.Sprintf("input differs\n  rest:    %#v\n  %-8s %#v", r.input, name+":", g.input)
 	case !r.called && !g.called:
 		if g.status != 0 && g.status != r.status {
-			return false, fmt.Sprintf("both refuse, status differs: rest %d, graphql %d", r.status, g.status)
+			return false, fmt.Sprintf("both refuse, status differs: rest %d, %s %d", r.status, name, g.status)
 		}
 		return true, ""
 	case r.called:
-		return false, fmt.Sprintf("rest calls the handler, graphql refuses\n  rest:    %v\n  graphql: %v", r, g)
+		return false, fmt.Sprintf("rest calls the handler, %s refuses\n  rest:    %v\n  %-8s %v", name, r, name+":", g)
 	default:
-		return false, fmt.Sprintf("rest refuses, graphql calls the handler\n  rest:    %v\n  graphql: %v", r, g)
+		return false, fmt.Sprintf("rest refuses, %s calls the handler\n  rest:    %v\n  %-8s %v", name, r, name+":", g)
 	}
 }
 
@@ -303,20 +311,32 @@ func TestConformanceRESTvsGraphQL(t *testing.T) {
 			if err := gat.RegisterHuma(api, g, "/api"); err != nil {
 				t.Fatalf("RegisterHuma: %v", err)
 			}
+			if err := grpcgat.Register(mux, g, "/api/grpc"); err != nil {
+				t.Fatalf("grpcgat.Register: %v", err)
+			}
 			r := runREST(t, mux, c, &got)
-			q := runGraphQL(t, mux, c, &got)
-			ok, why := conforms(r, q)
-			switch {
-			case ok && c.gap != "":
-				t.Errorf("conforms now; remove the gap marker (%s)", c.gap)
-			case ok:
-				t.Logf("ok: rest %v", r)
-			case c.gap != "":
-				gaps = append(gaps, c.name+": "+c.gap)
-				t.Logf("known gap (%s): %s", c.gap, why)
-			default:
-				mismatches = append(mismatches, c.name)
-				t.Errorf("%s", why)
+			for _, tr := range []struct {
+				name string
+				gap  string
+				run  func(*testing.T, http.Handler, confCase, *any) outcome
+			}{
+				{"graphql", c.gap, runGraphQL},
+				{"grpc", c.grpcGap, runGRPC},
+			} {
+				o := tr.run(t, mux, c, &got)
+				ok, why := conforms(r, o, tr.name)
+				switch {
+				case ok && tr.gap != "":
+					t.Errorf("%s conforms now; remove the gap marker (%s)", tr.name, tr.gap)
+				case ok:
+					t.Logf("%s ok: rest %v", tr.name, r)
+				case tr.gap != "":
+					gaps = append(gaps, c.name+" ("+tr.name+"): "+tr.gap)
+					t.Logf("%s known gap (%s): %s", tr.name, tr.gap, why)
+				default:
+					mismatches = append(mismatches, c.name+" ("+tr.name+")")
+					t.Errorf("%s: %s", tr.name, why)
+				}
 			}
 		})
 	}
@@ -326,6 +346,145 @@ func TestConformanceRESTvsGraphQL(t *testing.T) {
 	if len(mismatches) > 0 {
 		t.Logf("mismatches:\n  %s", strings.Join(mismatches, "\n  "))
 	}
+}
+
+// runGRPC makes the call over gRPC (Connect protocol, binary codec): the
+// args become the request message by protojson, as a gRPC client's JSON
+// would, then go on the wire as proto bytes.
+func runGRPC(t *testing.T, mux http.Handler, c confCase, got *any) outcome {
+	t.Helper()
+	*got = nil
+	proc, in := protoMethod(t, mux, "conf")
+	msg := dynamicpb.NewMessage(in)
+	if err := protojson.Unmarshal(mustMarshal(t, protoShape(c.args, in)), msg); err != nil {
+		return outcome{detail: "cannot build the request message: " + err.Error()}
+	}
+	b, err := proto.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/grpc"+proc, bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/proto")
+	req.Header.Set("Connect-Protocol-Version", "1")
+	for k, vs := range c.header {
+		for _, v := range vs {
+			req.Header.Add(k, v)
+		}
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if *got != nil {
+		return outcome{called: true, input: *got}
+	}
+	return outcome{detail: fmt.Sprintf("%d %s", rec.Code, strings.TrimSpace(rec.Body.String()))}
+}
+
+// protoShape is v as a gRPC client sends it for md: enum values by their
+// proto names, a JSON value in a string field as JSON text.
+func protoShape(v any, md protoreflect.MessageDescriptor) any {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return v
+	}
+	out := make(map[string]any, len(m))
+	for k, item := range m {
+		fd := md.Fields().ByJSONName(k)
+		if fd == nil {
+			fd = md.Fields().ByName(protoreflect.Name(k))
+		}
+		if fd == nil {
+			out[k] = item
+			continue
+		}
+		out[k] = protoField(item, fd)
+	}
+	return out
+}
+
+func protoField(v any, fd protoreflect.FieldDescriptor) any {
+	switch {
+	case fd.IsMap():
+		m, ok := v.(map[string]any)
+		if !ok {
+			return v
+		}
+		out := make(map[string]any, len(m))
+		for k, item := range m {
+			out[k] = protoValue(item, fd.MapValue())
+		}
+		return out
+	case fd.IsList():
+		l, ok := v.([]any)
+		if !ok {
+			return v
+		}
+		out := make([]any, len(l))
+		for i, item := range l {
+			out[i] = protoValue(item, fd)
+		}
+		return out
+	}
+	return protoValue(v, fd)
+}
+
+func protoValue(v any, fd protoreflect.FieldDescriptor) any {
+	switch fd.Kind() {
+	case protoreflect.EnumKind:
+		if s, ok := v.(string); ok {
+			ed := fd.Enum()
+			if ed.Values().ByName(protoreflect.Name(s)) == nil {
+				if ev := ed.Values().ByName(protoreflect.Name(string(ed.Name()) + "_" + s)); ev != nil {
+					return string(ev.Name())
+				}
+			}
+		}
+	case protoreflect.StringKind:
+		if _, ok := v.(string); !ok && v != nil {
+			b, _ := json.Marshal(v)
+			return string(b)
+		}
+	case protoreflect.MessageKind:
+		return protoShape(v, fd.Message())
+	}
+	return v
+}
+
+// protoMethod finds an operation's method in the served proto: its
+// Connect procedure path and its input message.
+func protoMethod(t *testing.T, mux http.Handler, operationID string) (string, protoreflect.MessageDescriptor) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/schema/proto", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/schema/proto: %d %s", rec.Code, rec.Body.String())
+	}
+	fds := &descriptorpb.FileDescriptorSet{}
+	if err := proto.Unmarshal(rec.Body.Bytes(), fds); err != nil {
+		t.Fatal(err)
+	}
+	files, err := protodesc.NewFiles(fds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var proc string
+	var in protoreflect.MessageDescriptor
+	files.RangeFiles(func(fd protoreflect.FileDescriptor) bool {
+		for i := 0; i < fd.Services().Len(); i++ {
+			svc := fd.Services().Get(i)
+			for j := 0; j < svc.Methods().Len(); j++ {
+				m := svc.Methods().Get(j)
+				if strings.EqualFold(string(m.Name()), operationID) {
+					proc, in = "/"+string(svc.FullName())+"/"+string(m.Name()), m.Input()
+					return false
+				}
+			}
+		}
+		return true
+	})
+	if in == nil {
+		t.Fatalf("no proto method for %q", operationID)
+	}
+	return proc, in
 }
 
 // ---- case types ----
@@ -545,7 +704,7 @@ func conformanceCases() []confCase {
 			args: map[string]any{"body": map[string]any{"name": "n"}}},
 		{name: "body/nullable-null", register: confOp[cNullable](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"name": nil}}},
-		{name: "body/nullable-set", register: confOp[cNullable](http.MethodPost, "/conf"),
+		{name: "body/nullable-set", grpcGap: "proto shape: a nullable scalar renders without proto3 presence, so 0 is sent as unset", register: confOp[cNullable](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"name": "x", "n": 0}}},
 		{name: "body/default-omitted", register: confOp[cDefault](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"name": "n"}}},
@@ -555,7 +714,7 @@ func conformanceCases() []confCase {
 			args: map[string]any{"body": map[string]any{"items": []any{map[string]any{"id": "1"}}, "sub": map[string]any{"id": "2"}}}},
 		{name: "body/required-missing", register: confOp[cRequired](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"name": "n"}}},
-		{name: "body/enum-ok", register: confOp[cEnum](http.MethodPost, "/conf"),
+		{name: "body/enum-ok", grpcGap: "proto shape: an enum's first value is number 0, which proto3 leaves off the wire, so it arrives as unset", register: confOp[cEnum](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"kind": "a"}}},
 		{name: "body/enum-bad", register: confOp[cEnum](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"kind": "c"}}},
@@ -577,7 +736,7 @@ func conformanceCases() []confCase {
 			args: map[string]any{"body": map[string]any{"big": int64(9007199254740993), "u": 1, "f32": 1.5, "neg": -5}}},
 		{name: "body/uint32-above-int32", register: confOp[cLong](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"big": 1, "u": 4000000000, "f32": 1, "neg": 1}}},
-		{name: "body/int64-as-string", gap: "by design: a GraphQL Long takes a string to keep precision; REST wants a number", register: confOp[cLong](http.MethodPost, "/conf"),
+		{name: "body/int64-as-string", grpcGap: "by design: a proto int64 takes a decimal string (protojson); REST wants a number", gap: "by design: a GraphQL Long takes a string to keep precision; REST wants a number", register: confOp[cLong](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"big": "9007199254740993", "u": 1, "f32": 1, "neg": 1}}},
 		{name: "body/int8-overflow", register: confOp[cLong](http.MethodPost, "/conf"),
 			args: map[string]any{"body": map[string]any{"big": 1, "u": 1, "f32": 1, "neg": 300}}},

@@ -25,6 +25,7 @@ package grpcgat
 import (
 	"encoding/base64"
 	"strconv"
+	"strings"
 
 	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -141,4 +142,85 @@ func valueToAny(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
 		return rangeToMap(v.Message())
 	}
 	return nil
+}
+
+// messageToPipelineArgs converts msg into the args huma's pipeline reads
+// (gat's huma_pipeline.go): keys are the JSON property names (a field's
+// explicit json_name, which the rendered proto sets where the property
+// name is not a proto name), enum values their external names (the
+// rendered proto prefixes them with the enum type), and the rest as
+// messageToArgs renders it. The pipeline turns the remaining proto
+// shapes (JSON text, decimal strings) back by the op's schema.
+func messageToPipelineArgs(msg *dynamicpb.Message) map[string]any {
+	if msg == nil {
+		return map[string]any{}
+	}
+	return pipelineMap(msg)
+}
+
+func pipelineMap(m protoreflect.Message) map[string]any {
+	out := make(map[string]any, m.Descriptor().Fields().Len())
+	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		key := string(fd.Name())
+		if fd.HasJSONName() {
+			key = fd.JSONName()
+		}
+		out[key] = pipelineField(fd, v)
+		return true
+	})
+	return out
+}
+
+func pipelineField(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
+	switch {
+	case fd.IsMap():
+		mp := v.Map()
+		out := make(map[string]any, mp.Len())
+		valFd := fd.MapValue()
+		mp.Range(func(k protoreflect.MapKey, mv protoreflect.Value) bool {
+			out[k.String()] = pipelineValue(valFd, mv)
+			return true
+		})
+		return out
+	case fd.IsList():
+		l := v.List()
+		out := make([]any, l.Len())
+		for i := 0; i < l.Len(); i++ {
+			out[i] = pipelineValue(fd, l.Get(i))
+		}
+		return out
+	}
+	return pipelineValue(fd, v)
+}
+
+func pipelineValue(fd protoreflect.FieldDescriptor, v protoreflect.Value) any {
+	switch fd.Kind() {
+	case protoreflect.EnumKind:
+		ed := fd.Enum()
+		if ev := ed.Values().ByNumber(v.Enum()); ev != nil {
+			name := string(ev.Name())
+			if ext, ok := strings.CutPrefix(name, string(ed.Name())+"_"); ok {
+				return ext
+			}
+			return name
+		}
+		return float64(v.Enum())
+	case protoreflect.MessageKind, protoreflect.GroupKind:
+		if irproto.IsListRow(fd.Message()) {
+			row := fd.Message().Fields().Get(0)
+			if !v.Message().Has(row) {
+				return []any{}
+			}
+			return pipelineField(row, v.Message().Get(row))
+		}
+		if irproto.IsMapValueBox(fd.Message()) {
+			inner := fd.Message().Fields().Get(0)
+			if !v.Message().Has(inner) {
+				return map[string]any{}
+			}
+			return pipelineField(inner, v.Message().Get(inner))
+		}
+		return pipelineMap(v.Message())
+	}
+	return valueToAny(fd, v)
 }

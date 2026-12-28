@@ -40,6 +40,7 @@ type streamOp struct {
 	// doc is the OpenAPI document of the adopter API the op was
 	// registered on (see capturedOp.doc).
 	doc *huma.OpenAPI
+	pipelineState
 }
 
 // streamEvent is one declared event: its SSE event name, Go type, and
@@ -130,9 +131,13 @@ type streamDispatcher struct {
 }
 
 func (d *streamDispatcher) Dispatch(ctx context.Context, args map[string]any) (any, error) {
-	inPtr := reflect.New(d.s.inputType)
-	if err := bindInput(inPtr.Elem(), d.s.irOp, args, ""); err != nil {
-		return nil, fmt.Errorf("gat: bind input for %s: %w", d.s.irOp.Name, err)
+	var in any // nil: huma's pipeline binds args (huma_pipeline.go)
+	if d.s.pipeline == nil {
+		inPtr := reflect.New(d.s.inputType)
+		if err := bindInput(inPtr.Elem(), d.s.irOp, args, ""); err != nil {
+			return nil, fmt.Errorf("gat: bind input for %s: %w", d.s.irOp.Name, err)
+		}
+		in = inPtr.Interface()
 	}
 
 	// graphql-go only streams a bidirectional chan interface{}.
@@ -153,7 +158,7 @@ func (d *streamDispatcher) Dispatch(ctx context.Context, args map[string]any) (a
 	}
 	go func() {
 		defer close(out)
-		doneCh <- d.s.run(ctx, inPtr.Interface(), args, func() { close(startedCh) }, emit)
+		doneCh <- d.s.run(ctx, in, args, func() { close(startedCh) }, emit)
 	}()
 
 	// The resolver must hand back the channel, but a rejection has to

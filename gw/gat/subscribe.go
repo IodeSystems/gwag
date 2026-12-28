@@ -58,14 +58,55 @@ func Subscribe[I, O any](api huma.API, g *Gateway, op huma.Operation, source fun
 	op.Path = subscriptionPathPrefix + op.OperationID
 	op.Middlewares = nil
 	side := g.subscriptionAPI(api)
-	huma.Register(side, op, func(context.Context, *I) (*subscriptionOutput[O], error) {
+	st := &streamOp{}
+	notImplemented := func(ctx context.Context, in *I) (*subscriptionOutput[O], error) {
+		if slot := takeStream(ctx, st); slot != nil {
+			slot.err = slot.body(ctx, in)
+			return nil, nil
+		}
 		return nil, huma.Error501NotImplemented("subscription")
-	})
+	}
+	if teeable(side, op) {
+		tee := newTeeAPI(side)
+		huma.Register(tee, op, notImplemented)
+		st.pipeline, st.pipelineOp = tee.adapter.handler, tee.adapter.op
+	} else {
+		huma.Register(side, op, notImplemented)
+	}
 
 	opRef := op
 	inputType := reflect.TypeOf((*I)(nil)).Elem()
 	check := newInputCheck(side, op, inputType)
+	stream := func(ctx context.Context, typed *I, started func(), emit func(any) error) error {
+		src, err := source(ctx, typed)
+		if err != nil {
+			return err
+		}
+		started()
+		for {
+			select {
+			case <-ctx.Done():
+				return nil
+			case ev, ok := <-src:
+				if !ok {
+					return nil
+				}
+				if err := emit(ev); err != nil {
+					return nil // consumer gone
+				}
+			}
+		}
+	}
 	run := func(ctx context.Context, in any, args map[string]any, started func(), emit func(any) error) error {
+		if in == nil && st.pipeline != nil {
+			// The side API has no middlewares: the chain runs around
+			// huma's pipeline, which binds args and runs the stream.
+			return runChain(ctx, chain, &opRef, func(ctx context.Context) error {
+				return st.runStreamPipeline(ctx, args, func(ctx context.Context, in any) error {
+					return stream(ctx, in.(*I), started, emit)
+				})
+			})
+		}
 		typed, ok := in.(*I)
 		if !ok {
 			return fmt.Errorf("gat: input type mismatch for %s: got %T", op.OperationID, in)
@@ -74,33 +115,15 @@ func Subscribe[I, O any](api huma.API, g *Gateway, op huma.Operation, source fun
 			if err := check.apply(ctx, &opRef, typed, args); err != nil {
 				return err
 			}
-			src, err := source(ctx, typed)
-			if err != nil {
-				return err
-			}
-			started()
-			for {
-				select {
-				case <-ctx.Done():
-					return nil
-				case ev, ok := <-src:
-					if !ok {
-						return nil
-					}
-					if err := emit(ev); err != nil {
-						return nil // consumer gone
-					}
-				}
-			}
+			return stream(ctx, typed, started, emit)
 		})
 	}
-	g.subs = append(g.subs, &streamOp{
-		op:        op,
-		inputType: inputType,
-		doc:       api.OpenAPI(),
-		run:       run,
-		check:     check,
-	})
+	st.op = op
+	st.inputType = inputType
+	st.doc = api.OpenAPI()
+	st.run = run
+	st.check = check
+	g.subs = append(g.subs, st)
 }
 
 // opChain is the middleware chain huma.Register applies to op on api:

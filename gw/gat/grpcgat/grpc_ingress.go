@@ -156,7 +156,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 						procedure,
 						connectStream(srv, st, md, procedure),
 						connect.WithSchema(md),
-						connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(st.Input, st.IROp, st.Checked, md))),
+						connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(st.Input, st.IROp, st.Checked || st.Pipelined, md))),
 						connect.WithCodec(fastProtoCodec{}),
 					))
 					continue
@@ -169,7 +169,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 					procedure,
 					connectUnary(srv, cap, md, procedure),
 					connect.WithSchema(md),
-					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked, md))),
+					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked || cap.Pipelined, md))),
 					connect.WithCodec(fastProtoCodec{}),
 				)
 				mux.Handle(prefix+procedure, handler)
@@ -229,9 +229,12 @@ func connectUnary(srv *Server, cap *gatx.Op, md protoreflect.MethodDescriptor, p
 	}
 
 	return func(ctx context.Context, req *connect.Request[wireRequest]) (*connect.Response[wireResult], error) {
-		in, err := bindRequest(req.Msg, bind)
-		if err != nil {
-			return nil, err
+		var in any
+		var err error
+		if !cap.Pipelined {
+			if in, err = bindRequest(req.Msg, bind); err != nil {
+				return nil, err
+			}
 		}
 		if srv.preCall != nil {
 			var done func(context.Context)
@@ -244,11 +247,16 @@ func connectUnary(srv *Server, cap *gatx.Op, md protoreflect.MethodDescriptor, p
 			}
 		}
 		var args map[string]any
-		if cap.Checked {
+		switch {
+		case cap.Pipelined:
+			// One decode: huma's pipeline binds the message's args.
+			args = messageToPipelineArgs(req.Msg.message())
+			ctx = gatx.WithProtoArgs(ctx)
+		case cap.Checked:
 			args = messageToArgs(req.Msg.message())
 		}
 		var inbound *http.Request
-		if cap.NeedsRequest {
+		if cap.NeedsRequest || cap.Pipelined {
 			inbound = connectInboundRequest(req)
 		}
 		ctx = gatx.NewScope(ctx, inbound)

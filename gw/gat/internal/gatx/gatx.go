@@ -23,7 +23,26 @@ type Op struct {
 	// input checks, which read an *http.Request.
 	NeedsRequest bool
 	// Invoke runs the middlewares, the input checks, then the handler.
+	// With Pipelined and a nil in, it runs huma's own request pipeline
+	// on args instead (gat's huma_pipeline.go).
 	Invoke func(ctx context.Context, in any, args map[string]any) (any, error)
+	// Pipelined is set when Invoke(ctx, nil, args) runs huma's pipeline.
+	Pipelined bool
+}
+
+type protoArgsKey struct{}
+
+// WithProtoArgs marks ctx: the args of the call were read from a proto
+// message, so JSON-typed values arrive as JSON text and enum values by
+// their proto names.
+func WithProtoArgs(ctx context.Context) context.Context {
+	return context.WithValue(ctx, protoArgsKey{}, true)
+}
+
+// ProtoArgs reports the mark WithProtoArgs sets.
+func ProtoArgs(ctx context.Context) bool {
+	v, _ := ctx.Value(protoArgsKey{}).(bool)
+	return v
 }
 
 // Stream is a streaming operation from gat.RegisterSSE or Subscribe.
@@ -35,8 +54,11 @@ type Stream struct {
 	Union string
 	// EventSchema is the component schema name of v's declared event.
 	EventSchema func(v any) (string, error)
-	// Run executes one stream (see gat's streamOp.run).
+	// Run executes one stream (see gat's streamOp.run). With Pipelined
+	// and a nil in, huma's pipeline binds args.
 	Run func(ctx context.Context, in any, args map[string]any, started func(), emit func(any) error) error
+	// Pipelined is set when Run(ctx, nil, args, ...) runs huma's pipeline.
+	Pipelined bool
 }
 
 // View is what a subpackage reads of a built gat.Gateway.

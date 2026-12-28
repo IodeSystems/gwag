@@ -19,9 +19,12 @@ func connectStream(srv *Server, s *gatx.Stream, md protoreflect.MethodDescriptor
 	out := md.Output()
 	call := Call{Procedure: procedure, Streaming: true}
 	return func(ctx context.Context, req *connect.Request[wireRequest], stream *connect.ServerStream[dynamicpb.Message]) error {
-		in, err := bindRequest(req.Msg, bind)
-		if err != nil {
-			return err
+		var in any
+		var err error
+		if !s.Pipelined {
+			if in, err = bindRequest(req.Msg, bind); err != nil {
+				return err
+			}
 		}
 		if srv.preCall != nil {
 			var done func(context.Context)
@@ -35,7 +38,11 @@ func connectStream(srv *Server, s *gatx.Stream, md protoreflect.MethodDescriptor
 		}
 		ctx = gatx.NewScope(ctx, connectInboundRequest(req))
 		var args map[string]any
-		if s.Checked {
+		switch {
+		case s.Pipelined:
+			args = messageToPipelineArgs(req.Msg.message())
+			ctx = gatx.WithProtoArgs(ctx)
+		case s.Checked:
 			args = messageToArgs(req.Msg.message())
 		}
 		started := false

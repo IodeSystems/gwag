@@ -1188,21 +1188,25 @@ test against a failure mode that otherwise ships silently.
   in-process call, in huma's order. A middleware that writes an error
   instead of calling `next` becomes the field's GraphQL error or the
   gRPC status.
-- A GraphQL call to an op registered with `gat.Register` runs huma's
-  own request pipeline: gat builds the request from the field's
-  arguments (path, query and cookie arguments; the body argument as
-  JSON) and the GraphQL HTTP request's headers, and huma parses,
-  applies `default` tags, validates and runs input `Resolve` methods
-  exactly as over REST. Header parameters have no GraphQL argument:
-  they are read from the GraphQL request's headers. A refusal is a 422
-  (or the status a Resolver error carries) in GraphQL
-  `extensions.status`, with per-field `extensions.fields`. The
-  middleware sees the op's `Method()`, `Param()` and URL, and the
-  body. `gw/gat/conformance_test.go` checks that a GraphQL call hands
-  the handler what the same REST call does.
-- gRPC calls, `RegisterSSE` and `Subscribe` still bind with gat's own
-  rules, then run huma's input checks (parameter and body schema
-  validation and `Resolve` methods): an argument the client did not
-  send is not validated unless it is required; over gRPC an unset
-  proto3 field counts as not sent. `default` tags are not applied
-  there.
+- A GraphQL or gRPC call to an op registered with `gat.Register`,
+  `gat.RegisterSSE` or `gat.Subscribe` runs huma's own request
+  pipeline: gat builds the request from the call's arguments (path,
+  query and cookie arguments; the body argument as JSON) and the
+  inbound request's headers, and huma parses, applies `default` tags,
+  validates and runs input `Resolve` methods exactly as over REST.
+  Header parameters have no GraphQL argument or proto field: they are
+  read from the inbound request's headers (for a subscription, the
+  WebSocket upgrade request; over gRPC, the call's metadata). A
+  refusal is a 422 (or the status a Resolver error carries): in
+  GraphQL `extensions.status`, with per-field `extensions.fields`;
+  over gRPC the status's code. The middleware sees the op's
+  `Method()`, `Param()` and URL, and the body.
+  `gw/gat/conformance_test.go` checks that a GraphQL or gRPC call
+  hands the handler what the same REST call does, and
+  `stream_conformance_test.go` the same for streams.
+- Over gRPC, proto3 shapes still differ from REST JSON: an unset
+  scalar field is not sent (so a nullable scalar sent as its zero
+  value arrives as null, and an enum's first value as unset), and a
+  64-bit integer is a decimal string in protojson.
+- An op registered on a `huma.Group` with an empty path keeps gat's
+  own binding (huma's input checks, no `default` tags).

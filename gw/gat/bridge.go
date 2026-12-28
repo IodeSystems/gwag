@@ -37,6 +37,7 @@ func (g *Gateway) view() *gatx.View {
 			Checked:      c.check != nil,
 			NeedsRequest: c.needsRequest,
 			Invoke:       c.invoke,
+			Pipelined:    c.pipeline != nil,
 		})
 	}
 	for _, s := range g.subs {
@@ -50,7 +51,8 @@ func (g *Gateway) view() *gatx.View {
 				e, err := s.eventFor(x)
 				return e.schema, err
 			},
-			Run: s.run,
+			Run:       s.run,
+			Pipelined: s.pipeline != nil,
 		})
 	}
 	return v

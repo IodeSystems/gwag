@@ -16,6 +16,9 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/iodesystems/gwag/v2/gw/gat/internal/gatx"
+	"github.com/iodesystems/gwag/v2/gw/ir"
 )
 
 // One decode: an in-process call runs huma's own request pipeline, the
@@ -112,6 +115,7 @@ func wrapForPipeline[I, O any](owner *capturedOp, h func(context.Context, *I) (*
 // it is read from.
 type pipelineParam struct {
 	in, name   string
+	schema     *huma.Schema
 	arg        string // "" when no argument carries it (header parameters)
 	explode    bool
 	deepObject bool
@@ -124,30 +128,33 @@ type pipelinePlan struct {
 	registry huma.Registry
 }
 
-func (c *capturedOp) plan() *pipelinePlan {
-	c.planOnce.Do(func() {
-		p := &pipelinePlan{bodyArg: bodyArgOf(c.irOp)}
-		if c.doc != nil && c.doc.Components != nil {
-			p.registry = c.doc.Components.Schemas
+func (c *capturedOp) plan() *pipelinePlan { return c.planFor(c.irOp, c.doc) }
+
+// planFor maps the op's huma parameters to irOp's arguments, once.
+func (st *pipelineState) planFor(irOp *ir.Operation, doc *huma.OpenAPI) *pipelinePlan {
+	st.planOnce.Do(func() {
+		p := &pipelinePlan{bodyArg: bodyArgOf(irOp)}
+		if doc != nil && doc.Components != nil {
+			p.registry = doc.Components.Schemas
 		}
-		if rb := c.pipelineOp.RequestBody; rb != nil {
+		if rb := st.pipelineOp.RequestBody; rb != nil {
 			if mt := rb.Content["application/json"]; mt != nil {
 				p.body = mt.Schema
 			}
 		}
 		args := map[string]string{} // location:name → arg
-		if c.irOp != nil {
-			for _, a := range c.irOp.Args {
+		if irOp != nil {
+			for _, a := range irOp.Args {
 				loc := strings.ToLower(a.OpenAPILocation)
 				args[loc+":"+a.Name] = a.Name
 				args[loc+":"+argKey(a.Name)] = a.Name
 			}
 		}
-		for _, hp := range c.pipelineOp.Parameters {
+		for _, hp := range st.pipelineOp.Parameters {
 			if hp == nil {
 				continue
 			}
-			pp := pipelineParam{in: hp.In, name: hp.Name, deepObject: hp.Style == "deepObject"}
+			pp := pipelineParam{in: hp.In, name: hp.Name, schema: hp.Schema, deepObject: hp.Style == "deepObject"}
 			if hp.Explode != nil {
 				pp.explode = *hp.Explode
 			}
@@ -158,9 +165,9 @@ func (c *capturedOp) plan() *pipelinePlan {
 			}
 			p.params = append(p.params, pp)
 		}
-		c.pipelinePlan = p
+		st.pipelinePlan = p
 	})
-	return c.pipelinePlan
+	return st.pipelinePlan
 }
 
 // argKey folds a parameter name the way a GraphQL argument name may have
@@ -214,6 +221,7 @@ func newPipelineContext(ctx context.Context, op *huma.Operation, plan *pipelineP
 	c.reqHeader.Del("Content-Encoding")
 	c.reqHeader.Set("Accept", "application/json")
 
+	fromProto := gatx.ProtoArgs(ctx)
 	query := url.Values{}
 	var cookies []string
 	for _, p := range plan.params {
@@ -223,6 +231,9 @@ func newPipelineContext(ctx context.Context, op *huma.Operation, plan *pipelineP
 		v, ok := args[p.arg]
 		if !ok || v == nil {
 			continue
+		}
+		if fromProto {
+			v = argsBySchema(v, p.schema, plan.registry, true)
 		}
 		switch p.in {
 		case "path":
@@ -285,7 +296,7 @@ func newPipelineContext(ctx context.Context, op *huma.Operation, plan *pipelineP
 
 	if plan.bodyArg != "" {
 		if v, ok := args[plan.bodyArg]; ok && v != nil {
-			b, err := json.Marshal(numbersBySchema(v, plan.body, plan.registry))
+			b, err := json.Marshal(argsBySchema(v, plan.body, plan.registry, fromProto))
 			if err != nil {
 				return nil, fmt.Errorf("body: %w", err)
 			}
@@ -428,24 +439,36 @@ type pipelineState struct {
 	pipelinePlan *pipelinePlan
 }
 
-// numbersBySchema returns v with each decimal string the schema types as
-// an integer or a number turned into a JSON number. GraphQL's Long scalar
-// hands int64 values over as decimal strings (exact past 2^53); huma's
-// decode wants the number REST sends. Maps and slices are copied, not
-// changed: the arguments belong to the GraphQL executor.
-func numbersBySchema(v any, s *huma.Schema, reg huma.Registry) any {
+// argsBySchema returns v reshaped to what the op's schema says a REST
+// client sends. Maps and slices are copied, not changed: the arguments
+// belong to the caller.
+//
+// Always: a decimal string the schema types as an integer or a number
+// becomes a JSON number. GraphQL's Long scalar, and proto's 64-bit
+// integers, hand values over as decimal strings (exact past 2^53).
+//
+// fromProto (args read from a proto message): a string where the schema
+// is not a string (any, an object behind a JSON value) is JSON text and
+// is decoded, and an enum value is matched to the schema's spelling.
+func argsBySchema(v any, s *huma.Schema, reg huma.Registry, fromProto bool) any {
 	s = derefSchema(s, reg)
 	if s == nil {
+		if fromProto {
+			return decodeJSONText(v)
+		}
 		return v
 	}
 	switch x := v.(type) {
 	case string:
-		if s.Type == huma.TypeInteger || s.Type == huma.TypeNumber {
-			if json.Valid([]byte(x)) {
-				if _, err := strconv.ParseFloat(x, 64); err == nil {
-					return json.Number(x)
-				}
+		switch {
+		case s.Type == huma.TypeInteger || s.Type == huma.TypeNumber:
+			if _, err := strconv.ParseFloat(x, 64); err == nil && json.Valid([]byte(x)) {
+				return json.Number(x)
 			}
+		case fromProto && len(s.Enum) > 0:
+			return enumSpelling(x, s.Enum)
+		case fromProto && s.Type != huma.TypeString:
+			return decodeJSONText(v)
 		}
 		return v
 	case map[string]any:
@@ -462,15 +485,52 @@ func numbersBySchema(v any, s *huma.Schema, reg huma.Registry) any {
 			if ps == nil {
 				ps = propertyOfComposed(s, k, reg)
 			}
-			out[k] = numbersBySchema(item, ps, reg)
+			if ps == nil && !fromProto {
+				out[k] = item
+				continue
+			}
+			out[k] = argsBySchema(item, ps, reg, fromProto)
 		}
 		return out
 	case []any:
 		out := make([]any, len(x))
 		for i, item := range x {
-			out[i] = numbersBySchema(item, s.Items, reg)
+			out[i] = argsBySchema(item, s.Items, reg, fromProto)
 		}
 		return out
+	}
+	return v
+}
+
+// decodeJSONText decodes a string holding JSON; anything else, or text
+// that is not JSON, stays as it is.
+func decodeJSONText(v any) any {
+	x, ok := v.(string)
+	if !ok || !json.Valid([]byte(x)) {
+		return v
+	}
+	dec := json.NewDecoder(strings.NewReader(x))
+	dec.UseNumber()
+	var out any
+	if dec.Decode(&out) != nil {
+		return v
+	}
+	return out
+}
+
+// enumSpelling maps an enum value as the proto spells it to the schema's
+// value: the same text, or the one that matches it ignoring case and
+// every character an identifier cannot hold.
+func enumSpelling(v string, enum []any) any {
+	for _, e := range enum {
+		if s, ok := e.(string); ok && s == v {
+			return v
+		}
+	}
+	for _, e := range enum {
+		if s, ok := e.(string); ok && argKey(s) == argKey(v) {
+			return s
+		}
 	}
 	return v
 }
@@ -492,4 +552,45 @@ func derefSchema(s *huma.Schema, reg huma.Registry) *huma.Schema {
 		s = reg.SchemaFromRef(s.Ref)
 	}
 	return s
+}
+
+// streamSlot carries one in-process stream through huma's closure: the
+// op it is for, and the body to run once huma has bound the input. The
+// body runs inside the closure, so inside the op's middlewares.
+type streamSlot struct {
+	owner  *streamOp
+	called bool
+	body   func(ctx context.Context, in any) error
+	err    error
+}
+
+type streamSlotKey struct{}
+
+// takeStream returns the slot when ctx carries an in-process stream for
+// owner that has not started, and marks it started.
+func takeStream(ctx context.Context, owner *streamOp) *streamSlot {
+	s, _ := ctx.Value(streamSlotKey{}).(*streamSlot)
+	if s == nil || s.owner != owner || s.called {
+		return nil
+	}
+	s.called = true
+	return s
+}
+
+// runStreamPipeline runs huma's closure for s on the request args
+// describe, body streaming once the input is bound.
+func (s *streamOp) runStreamPipeline(ctx context.Context, args map[string]any, body func(ctx context.Context, in any) error) error {
+	plan := s.planFor(s.irOp, s.doc)
+	hctx, err := newPipelineContext(ctx, s.pipelineOp, plan, args)
+	if err != nil {
+		return &requestRejection{status: http.StatusUnprocessableEntity,
+			msg: fmt.Sprintf("%s: %v", s.op.OperationID, err)}
+	}
+	slot := &streamSlot{owner: s, body: body}
+	hctx.ctx = context.WithValue(hctx.ctx, streamSlotKey{}, slot)
+	s.pipeline(hctx)
+	if !slot.called {
+		return hctx.rejection(plan.bodyArg)
+	}
+	return slot.err
 }
