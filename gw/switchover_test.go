@@ -499,8 +499,12 @@ func TestSwitchover_TwoGateways(t *testing.T) {
 		t.Fatalf("forwarding headers on green: %v", h)
 	}
 
-	// Green down: blue answers, green's error is reported.
+	// Green down: blue answers, green's error is reported. Blue's idle
+	// connections to green go first: on one green closed, the request
+	// is written before the EOF, so green may have run it, and the
+	// reason is transport, not connect.
 	green.srv.Close()
+	s.client.CloseIdleConnections()
 	fallbackBefore := s.outcomes[SwitchoverOutcomeFallback].Load()
 	if side := switchoverHello(t, blue.srv.URL, "caller-1", nil); side != "blue" {
 		t.Fatalf("green down: answered by %s", side)
