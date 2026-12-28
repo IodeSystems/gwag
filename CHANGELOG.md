@@ -9,6 +9,9 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+### Changed
+- Dependency bumps. Go: grpc v1.86.0, mcp-go v1.10.0, nats-server v2.15.4, otel v1.48.0, go-oidc v3.22.0, kin-openapi v0.154.0, prometheus/common v0.75.0, x/net v0.65.0, x/crypto v0.62.0; `events/kafka` franz-go v1.22.5. `@gwag/registration`: @connectrpc/connect and connect-node 2.4.2. `gwag-events-schemaregistry`: httpx 0.29.0.
+
 ## v2.12.0 — 2026-12-27
 
 A light gat core: gRPC moves to `gw/gat/grpcgat`, proto ingest to `gw/ir/irproto`, and OpenAPI reads through the stdlib model `gw/ir/oas` (kin-openapi only in `gw/ir/oaskin`), so `gw/gat` links 233 packages, not 408. Breaks stable symbols in a minor release (see Migration and `docs/stability.md`). Also settable WebSocket deadlines, an embedder-owned origin check and `StrictRegister`.
