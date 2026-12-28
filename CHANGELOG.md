@@ -9,6 +9,10 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+## v2.14.2 — 2026-12-28
+
+Faster gRPC/Connect: required-field ops take the fast path, and Connect JSON requests to fast ops skip protojson.
+
 ### Changed
 - gat fast path over gRPC/Connect: an op with a required field or parameter takes it too (it kept huma's pipeline). Connect point lookup about 41 → 17 µs, create about 220 → 100 µs (903 → 535 allocs). A required body property not sent is refused as huma's pipeline refuses it, over GraphQL as well ("expected required property … to be present").
 - grpcgat: a Connect JSON request to a fast op is decoded straight into its args (no protojson, no dynamicpb message); anything it does not reproduce exactly falls back to protojson. Connect's JSON codec skips protojson's proto2 initialization check. Connect JSON create 903 → 240 allocs per call since v2.14.1.
