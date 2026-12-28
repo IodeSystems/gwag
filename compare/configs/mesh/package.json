@@ -4,10 +4,10 @@
   "private": true,
   "description": "graphql-mesh harness for the gwag perf comparison.",
   "dependencies": {
-    "@graphql-mesh/cli": "0.100.52",
-    "@graphql-mesh/graphql": "0.104.39",
-    "@graphql-mesh/openapi": "0.109.53",
-    "@graphql-mesh/cache-inmemory-lru": "0.8.37",
-    "graphql": "16.11.0"
+    "@graphql-mesh/cache-inmemory-lru": "0.12.2",
+    "@graphql-mesh/cli": "0.104.8",
+    "@graphql-mesh/graphql": "0.108.5",
+    "@graphql-mesh/openapi": "0.113.3",
+    "graphql": "16.15.0"
   }
 }
