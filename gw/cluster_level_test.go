@@ -290,10 +290,15 @@ func TestClusterLevel_AutoFinalize(t *testing.T) {
 	if err := peers.Delete(ctx, "LEGACYNODE"); err != nil {
 		t.Fatal(err)
 	}
-	g.peers.autoFinalize(context.Background())
-	if g.ClusterLevel() != clusterLevelMax() {
-		t.Fatalf("level %d after auto-finalize", g.ClusterLevel())
-	}
+	// The live set drops the peer when the watch delivers the delete;
+	// until then finalize refuses, and the next tick tries again.
+	waitUntilErr(t, 10*time.Second, "auto-finalize to the max level", func() error {
+		g.peers.autoFinalize(context.Background())
+		if l := g.ClusterLevel(); l != clusterLevelMax() {
+			return fmt.Errorf("level %d", l)
+		}
+		return nil
+	})
 }
 
 // A peer forgotten on one node is gone on every node at once, with

@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http/httptest"
 	"os"
+	"slices"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -116,6 +118,26 @@ func startSharedClusterNode(t *testing.T, name, clusterAddr string, peers []stri
 // resetSharedCluster purges all KV buckets so the next test starts
 // with a clean slate. Must be called at the beginning of each cluster
 // test (via t.Cleanup or explicitly).
+// resetBuckets are the KV buckets resetSharedCluster deletes.
+var resetBuckets = []string{
+	peersBucketName,
+	registryBucketName,
+	stableBucketName,
+	deprecatedBucketName,
+	mcpConfigBucketName,
+	drainBucketName,
+	externalDependentsBucketName,
+	notificationsBucketName,
+	appKeysBucketName,
+	clusterBucketName,
+	schemasBucketName,
+	limitsBucketName,
+	quotaCountersBucketName,
+	usageBucketName,
+	pulledBucketName,
+	adminSessionsBucketName,
+}
+
 func resetSharedCluster(t *testing.T) {
 	t.Helper()
 	jsCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -130,24 +152,7 @@ func resetSharedCluster(t *testing.T) {
 		}
 		// Delete and recreate buckets. Using the first node's JS context
 		// is sufficient — the buckets are cluster-scoped.
-		for _, bucket := range []string{
-			peersBucketName,
-			registryBucketName,
-			stableBucketName,
-			deprecatedBucketName,
-			mcpConfigBucketName,
-			drainBucketName,
-			externalDependentsBucketName,
-			notificationsBucketName,
-			appKeysBucketName,
-			clusterBucketName,
-			schemasBucketName,
-			limitsBucketName,
-			quotaCountersBucketName,
-			usageBucketName,
-			pulledBucketName,
-			adminSessionsBucketName,
-		} {
+		for _, bucket := range resetBuckets {
 			kv, err := cl.JS.KeyValue(jsCtx, bucket)
 			if err != nil {
 				// Bucket may not exist yet — that's fine.
@@ -164,8 +169,37 @@ func resetSharedCluster(t *testing.T) {
 		_ = cl.JS.DeleteStream(jsCtx, slotLogStream)
 		_ = cl.JS.DeleteObjectStore(jsCtx, slotSchemasBucket)
 	}
-	// Brief pause to let JetStream settle after bucket deletion.
-	time.Sleep(200 * time.Millisecond)
+	// The deletes reach the other node asynchronously: wait until both
+	// nodes report every stream gone, so the next test's gateways do
+	// not recreate a bucket a late delete then removes.
+	gone := []string{slotLogStream, "OBJ_" + slotSchemasBucket}
+	for _, b := range resetBuckets {
+		gone = append(gone, "KV_"+b)
+	}
+	waitUntilErr(t, 10*time.Second, "shared cluster reset", func() error {
+		for _, cl := range []*Cluster{clusterA, clusterB} {
+			if cl == nil || cl.JS == nil {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			names := cl.JS.StreamNames(ctx)
+			var left []string
+			for n := range names.Name() {
+				if slices.Contains(gone, n) {
+					left = append(left, n)
+				}
+			}
+			err := names.Err()
+			cancel()
+			if err != nil {
+				return fmt.Errorf("list streams: %w", err)
+			}
+			if len(left) > 0 {
+				return fmt.Errorf("still there: %v", left)
+			}
+		}
+		return nil
+	})
 }
 
 // newSharedClusterNode creates a gateway + control plane attached to
@@ -249,10 +283,33 @@ func waitForSlotTest(t *testing.T, gw *Gateway, ns, ver string, timeout time.Dur
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("slot %s/%s never appeared on gateway (timeout %v)", ns, ver, timeout)
+			t.Fatalf("slot %s/%s never appeared on gateway (timeout %v); %s", ns, ver, timeout, slotDiag(gw))
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
+}
+
+// slotDiag describes what a node holds, for a wait that timed out: its
+// slots, cluster level and slot log stream.
+func slotDiag(gw *Gateway) string {
+	gw.mu.Lock()
+	var slots []string
+	for k := range gw.slots {
+		slots = append(slots, k.namespace+"/"+k.version)
+	}
+	gw.mu.Unlock()
+	sort.Strings(slots)
+	out := fmt.Sprintf("slots %v, level %d", slots, gw.ClusterLevel())
+	if cl := gw.cfg.cluster; cl != nil && cl.JS != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if st, err := cl.JS.Stream(ctx, slotLogStream); err != nil {
+			out += fmt.Sprintf(", slot log: %v", err)
+		} else {
+			out += fmt.Sprintf(", slot log msgs %d last seq %d", st.CachedInfo().State.Msgs, st.CachedInfo().State.LastSeq)
+		}
+	}
+	return out
 }
 
 // TestMain starts and stops the shared cluster fixture.
