@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/iodesystems/gwag/v2/gw/ir"
 )
@@ -417,44 +419,157 @@ func assignNumericFromString(dst reflect.Value, s string) error {
 }
 
 // assignMapToStruct walks m's keys and dispatches each value through
-// assignValue into the matching struct field. Field lookup mirrors
-// encoding/json: exact JSON tag name, then exact Go field name, then
-// case-insensitive fallback.
+// assignValue into the matching struct field. Field lookup is
+// encoding/json's, which huma's REST path decodes with: names come from
+// json tags or Go names, fields of untagged embedded structs are promoted,
+// and a key matches exactly, then case-insensitively.
 func assignMapToStruct(dst reflect.Value, m map[string]any) error {
-	t := dst.Type()
-	byTag := map[string]int{}
-	byName := map[string]int{}
-	byLower := map[string]int{}
-	for i := 0; i < t.NumField(); i++ {
-		f := t.Field(i)
-		if !f.IsExported() {
-			continue
-		}
-		byName[f.Name] = i
-		byLower[strings.ToLower(f.Name)] = i
-		if tag, ok := f.Tag.Lookup("json"); ok {
-			name := strings.SplitN(tag, ",", 2)[0]
-			if name != "" && name != "-" {
-				byTag[name] = i
-			}
-		}
-	}
+	fs := jsonFieldsOf(dst.Type())
 	for k, v := range m {
-		idx, ok := byTag[k]
+		path, ok := fs.exact[k]
 		if !ok {
-			idx, ok = byName[k]
-		}
-		if !ok {
-			idx, ok = byLower[strings.ToLower(k)]
+			path, ok = fs.folded[strings.ToLower(k)]
 		}
 		if !ok {
 			continue // ignore unknown keys (DiscardUnknown semantics)
 		}
-		if err := assignValue(dst.Field(idx), v); err != nil {
+		f, err := fieldByPath(dst, path)
+		if err != nil {
+			return fmt.Errorf("field %q: %w", k, err)
+		}
+		if err := assignValue(f, v); err != nil {
 			return fmt.Errorf("field %q: %w", k, err)
 		}
 	}
 	return nil
+}
+
+// jsonFields is a struct type's JSON object keys mapped to field paths.
+type jsonFields struct {
+	exact  map[string][]int
+	folded map[string][]int // lower-cased key; the first field wins
+}
+
+var jsonFieldsCache sync.Map // reflect.Type → *jsonFields
+
+// jsonFieldsOf resolves t's fields as encoding/json does (typeFields): it
+// descends into untagged embedded structs breadth first; at each name the
+// shallowest field wins, a tagged one breaking a tie, and a tie left over
+// drops the name.
+func jsonFieldsOf(t reflect.Type) *jsonFields {
+	if c, ok := jsonFieldsCache.Load(t); ok {
+		return c.(*jsonFields)
+	}
+	type cand struct {
+		path   []int
+		tagged bool
+	}
+	type level struct {
+		t    reflect.Type
+		path []int
+	}
+	fs := &jsonFields{exact: map[string][]int{}, folded: map[string][]int{}}
+	visited := map[reflect.Type]bool{}
+	next := []level{{t: t}}
+	for len(next) > 0 {
+		cur := next
+		next = nil
+		found := map[string][]cand{}
+		var order []string
+		for _, l := range cur {
+			if visited[l.t] {
+				continue
+			}
+			visited[l.t] = true
+			for i := 0; i < l.t.NumField(); i++ {
+				f := l.t.Field(i)
+				ft := f.Type
+				if f.Anonymous {
+					if ft.Kind() == reflect.Pointer {
+						ft = ft.Elem()
+					}
+					// An unexported embed promotes its fields only by value:
+					// a nil pointer to it cannot be allocated.
+					if !f.IsExported() && (ft.Kind() != reflect.Struct || f.Type.Kind() == reflect.Pointer) {
+						continue
+					}
+				} else if !f.IsExported() {
+					continue
+				}
+				tag := f.Tag.Get("json")
+				if tag == "-" {
+					continue
+				}
+				name, _, _ := strings.Cut(tag, ",")
+				path := append(append([]int{}, l.path...), i)
+				if name == "" && f.Anonymous && ft.Kind() == reflect.Struct {
+					next = append(next, level{t: ft, path: path})
+					continue
+				}
+				tagged := name != ""
+				if !tagged {
+					name = f.Name
+				}
+				if _, ok := found[name]; !ok {
+					order = append(order, name)
+				}
+				found[name] = append(found[name], cand{path: path, tagged: tagged})
+			}
+		}
+		for _, name := range order {
+			if _, done := fs.exact[name]; done {
+				continue // a shallower level already holds this name
+			}
+			cs := found[name]
+			win := -1
+			switch {
+			case len(cs) == 1:
+				win = 0
+			default:
+				for j, c := range cs {
+					if c.tagged {
+						if win >= 0 {
+							win = -1
+							break
+						}
+						win = j
+					}
+				}
+			}
+			if win < 0 {
+				fs.exact[name] = nil // ambiguous: encoding/json drops it
+				continue
+			}
+			fs.exact[name] = cs[win].path
+		}
+	}
+	for name, path := range fs.exact {
+		if path == nil {
+			delete(fs.exact, name)
+		}
+	}
+	// Fold in declaration order, as encoding/json's first-match scan does.
+	names := make([]string, 0, len(fs.exact))
+	for name := range fs.exact {
+		names = append(names, name)
+	}
+	sort.Slice(names, func(a, b int) bool { return lessPath(fs.exact[names[a]], fs.exact[names[b]]) })
+	for _, name := range names {
+		if _, ok := fs.folded[strings.ToLower(name)]; !ok {
+			fs.folded[strings.ToLower(name)] = fs.exact[name]
+		}
+	}
+	c, _ := jsonFieldsCache.LoadOrStore(t, fs)
+	return c.(*jsonFields)
+}
+
+func lessPath(a, b []int) bool {
+	for i := 0; i < len(a) && i < len(b); i++ {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return len(a) < len(b)
 }
 
 // extractBody pulls the JSON payload off a huma output. Huma outputs
