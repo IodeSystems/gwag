@@ -5,12 +5,12 @@ description = "Confluent Schema Registry Serde for the gwag Python events runtim
 requires-python = ">=3.12"
 dependencies = [
     "gwag-events",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
 ]
 
 [dependency-groups]
 dev = [
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     # Interop tests only (SR_URL / KAFKA_BROKERS set): the Kafka backend.
