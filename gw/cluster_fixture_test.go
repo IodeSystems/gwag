@@ -6,8 +6,10 @@ import (
 	"net"
 	"net/http/httptest"
 	"os"
+	"runtime/debug"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -118,6 +120,33 @@ func startSharedClusterNode(t *testing.T, name, clusterAddr string, peers []stri
 // resetSharedCluster purges all KV buckets so the next test starts
 // with a clean slate. Must be called at the beginning of each cluster
 // test (via t.Cleanup or explicitly).
+// liveTrackers holds every running peer tracker and the stack that
+// started it (trackerHook), so a reset can name one an earlier test
+// left running.
+var liveTrackers sync.Map
+
+func init() {
+	trackerHook = func(t *peerTracker, started bool) {
+		if started {
+			liveTrackers.Store(t, string(debug.Stack()))
+		} else {
+			liveTrackers.Delete(t)
+		}
+	}
+}
+
+// leakedTrackers describes the running trackers on cls.
+func leakedTrackers(cls ...*Cluster) []string {
+	var out []string
+	liveTrackers.Range(func(k, v any) bool {
+		if slices.Contains(cls, k.(*peerTracker).gw.cfg.cluster) {
+			out = append(out, v.(string))
+		}
+		return true
+	})
+	return out
+}
+
 // resetBuckets are the KV buckets resetSharedCluster deletes.
 var resetBuckets = []string{
 	peersBucketName,
@@ -140,6 +169,12 @@ var resetBuckets = []string{
 
 func resetSharedCluster(t *testing.T) {
 	t.Helper()
+	testCluster.mu.Lock()
+	ca, cb := testCluster.a, testCluster.b
+	testCluster.mu.Unlock()
+	if leaked := leakedTrackers(ca, cb); len(leaked) > 0 {
+		t.Errorf("%d gateways of an earlier test still track the shared cluster; started at:\n%s", len(leaked), strings.Join(leaked, "\n---\n"))
+	}
 	jsCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	testCluster.mu.Lock()
@@ -169,9 +204,10 @@ func resetSharedCluster(t *testing.T) {
 		_ = cl.JS.DeleteStream(jsCtx, slotLogStream)
 		_ = cl.JS.DeleteObjectStore(jsCtx, slotSchemasBucket)
 	}
-	// The deletes reach the other node asynchronously: wait until both
-	// nodes report every stream gone, so the next test's gateways do
-	// not recreate a bucket a late delete then removes.
+	// A delete reaches the other node later, or fails (its error is not
+	// checked above): wait until both nodes list every stream gone,
+	// deleting again what is left, so the next test does not start on
+	// a stale slot log or a bucket a late delete then removes.
 	gone := []string{slotLogStream, "OBJ_" + slotSchemasBucket}
 	for _, b := range resetBuckets {
 		gone = append(gone, "KV_"+b)
@@ -195,6 +231,13 @@ func resetSharedCluster(t *testing.T) {
 				return fmt.Errorf("list streams: %w", err)
 			}
 			if len(left) > 0 {
+				// A delete can fail (a meta leader change); send it
+				// again.
+				dctx, dcancel := context.WithTimeout(context.Background(), 2*time.Second)
+				for _, n := range left {
+					_ = cl.JS.DeleteStream(dctx, n)
+				}
+				dcancel()
 				return fmt.Errorf("still there: %v", left)
 			}
 		}

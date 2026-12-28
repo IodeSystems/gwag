@@ -318,6 +318,9 @@ func (g *Gateway) startClusterTracking(ctx context.Context) (*peerTracker, error
 		slogLoopDone:      make(chan struct{}),
 	}
 	t.currentR.Store(1)
+	if trackerHook != nil {
+		trackerHook(t, true)
+	}
 	g.mu.Lock()
 	if g.closing.Load() {
 		// Close ran while the buckets opened and found no tracker to
@@ -877,11 +880,18 @@ func (t *peerTracker) LivePeers() []string {
 
 // stop cancels the refresh + watch loops and waits for the watch to
 // return. Safe to call multiple times.
+// trackerHook, when set (tests), is called as a tracker starts (true)
+// and once it stopped (false).
+var trackerHook func(t *peerTracker, started bool)
+
 func (t *peerTracker) stop() {
 	if t == nil {
 		return
 	}
 	t.cancel()
+	if trackerHook != nil {
+		defer trackerHook(t, false)
+	}
 	<-t.done
 	if t.stableDone != nil {
 		<-t.stableDone
