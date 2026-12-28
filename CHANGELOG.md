@@ -9,6 +9,10 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+## v2.13.0 — 2026-12-27
+
+gat calls in process run huma's own request pipeline over GraphQL and gRPC, streams included, so they hand a handler what the same REST call does: `default` tags, header parameters, `UnmarshalJSON`, range checks. A conformance suite pins it. Also exact big integers, `uint32` as `Long`, and dependency bumps.
+
 ### Changed
 - OpenAPI ingest (`ir.IngestOpenAPI`, gwag and gat): an integer schema whose `minimum` / `maximum` pass the int32 range renders as `Long`, not `Int`, whatever its `format`. GraphQL clients that declared such a variable as `Int` declare it `Long`.
 - gat: a GraphQL or gRPC call to a `gat.Register`, `RegisterSSE` or `Subscribe` op runs huma's own request pipeline (parameter parsing, body decode, `default` tags, validation, Resolvers) on a request built from its arguments, instead of gat's copy of huma's rules. GraphQL and gRPC (`grpcgat`), streams included, now apply `default` tags, read header parameters from the inbound request (GraphQL request, WebSocket upgrade, gRPC metadata), decode `[]byte` from base64, run a field type's `UnmarshalJSON`, and refuse a value outside an integer type's range with a 422 (gRPC `invalid_argument`) where it was silently narrowed. A body-heavy call costs what huma's REST decode costs (25-row create in process: GraphQL about 68 µs to 280 µs, Connect about 75 µs to 200 µs). Docs: [`docs/gat.md`](./docs/gat.md).
