@@ -47,12 +47,12 @@ func runReport(args []string) error {
 	headlineRPS, headlineLatency, headlineSelf := pickHeadlines(sweeps)
 
 	tmplData := reportData{
-		GeneratedAt:     time.Now().UTC().Format(time.RFC3339),
-		SpecsMarkdown:   specs.Markdown(),
-		Sweeps:          sweeps,
-		HeadlineRPS:     headlineRPS,
-		HeadlineP95Us:   headlineLatency,
-		HeadlineSelfUs:  headlineSelf,
+		GeneratedAt:    time.Now().UTC().Format(time.RFC3339),
+		SpecsMarkdown:  specs.Markdown(),
+		Sweeps:         sweeps,
+		HeadlineRPS:    headlineRPS,
+		HeadlineP95Us:  headlineLatency,
+		HeadlineSelfUs: headlineSelf,
 	}
 
 	md, err := renderReport(tmplData)
@@ -305,9 +305,9 @@ bin/bench perf report --in-dir ...    # re-render without re-running
 
 func renderReport(data reportData) (string, error) {
 	t := template.New("perf").Funcs(template.FuncMap{
-		"usFormat":             usToStr,
-		"scenarioDescription":  scenarioDescriptionForReport,
-		"interpretSweep":       interpretSweep,
+		"usFormat":            usToStr,
+		"scenarioDescription": scenarioDescriptionForReport,
+		"interpretSweep":      interpretSweep,
 	})
 	t, err := t.Parse(reportTmpl)
 	if err != nil {

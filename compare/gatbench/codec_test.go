@@ -28,8 +28,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	gatbenchv1 "github.com/iodesystems/gwag/compare/gatbench/connectimpl/gen/gatbench/v1"
 	"github.com/iodesystems/gwag/compare/gatbench/connectimpl"
+	gatbenchv1 "github.com/iodesystems/gwag/compare/gatbench/connectimpl/gen/gatbench/v1"
 )
 
 // codecReq builds a unary POST for a given content type. Connect's

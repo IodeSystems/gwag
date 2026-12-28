@@ -302,22 +302,22 @@ func TestSubscriptionE2E_UpstreamError(t *testing.T) {
 	conn := dialWS(t, ctx, f.wsURL)
 	defer conn.Close(websocket.StatusNormalClosure, "done")
 
-subPayload, _ := json.Marshal(subscribePayload{
+	subPayload, _ := json.Marshal(subscribePayload{
 		Query: `subscription { greeter_greetings(name:"alice") { greeting } }`,
 	})
 	if err := writeWS(conn, ctx, wsMessage{ID: "1", Type: "subscribe", Payload: subPayload}); err != nil {
 		t.Fatalf("subscribe: %v", err)
 	}
 
-// The upstream error should surface as either an error frame or
-		// the subscription closing with a complete frame.
-		msg, err := readWS(conn, ctx)
-		if err != nil {
-			t.Fatalf("read: %v", err)
-		}
-		if msg.Type != "error" && msg.Type != "complete" {
-			t.Fatalf("expected error or complete on upstream failure, got %s payload=%s", msg.Type, msg.Payload)
-		}
+	// The upstream error should surface as either an error frame or
+	// the subscription closing with a complete frame.
+	msg, err := readWS(conn, ctx)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if msg.Type != "error" && msg.Type != "complete" {
+		t.Fatalf("expected error or complete on upstream failure, got %s payload=%s", msg.Type, msg.Payload)
+	}
 }
 
 func TestSubscriptionE2E_AdminEventsWatchServices(t *testing.T) {

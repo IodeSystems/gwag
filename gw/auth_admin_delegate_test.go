@@ -16,8 +16,8 @@ import (
 // AdminAuthorizer.Authorize unary call and runs handler in-process.
 // Anything else is unsupported.
 type fakeAdminAuthConn struct {
-	handler  func(*aav1.AuthorizeRequest) (*aav1.AuthorizeResponse, error)
-	lastReq  *aav1.AuthorizeRequest
+	handler   func(*aav1.AuthorizeRequest) (*aav1.AuthorizeResponse, error)
+	lastReq   *aav1.AuthorizeRequest
 	callCount int
 }
 

@@ -10,8 +10,8 @@
 //
 // Baseline (Ryzen 9 3900X, loopback backend, -benchtime=2s):
 //
-//   BenchmarkProtoSchemaExec_TracingOff     ~430 µs/op   972 allocs/op  (baseline)
-//   BenchmarkProtoSchemaExec_TracingOn      see numbers below           (with WithTracer + sync exporter)
+//	BenchmarkProtoSchemaExec_TracingOff     ~430 µs/op   972 allocs/op  (baseline)
+//	BenchmarkProtoSchemaExec_TracingOn      see numbers below           (with WithTracer + sync exporter)
 //
 // The delta is the gateway's tracing surface — two spans per request
 // (one ingress + one dispatch), one extract + one inject, attribute

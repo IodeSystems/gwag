@@ -357,4 +357,3 @@ func buildMultipartUpload(t *testing.T, c multipartCase) ([]byte, string) {
 	}
 	return buf.Bytes(), mw.FormDataContentType()
 }
-

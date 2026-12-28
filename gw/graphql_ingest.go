@@ -602,4 +602,3 @@ func dispatchGraphQL(
 	}
 	return &out, nil
 }
-

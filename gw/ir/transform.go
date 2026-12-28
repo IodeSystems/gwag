@@ -144,4 +144,3 @@ func hideGroupOps(g *OperationGroup, hide map[string]bool) {
 		hideGroupOps(sub, hide)
 	}
 }
-

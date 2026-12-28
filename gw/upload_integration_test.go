@@ -523,4 +523,3 @@ func (g *Gateway) assemble() {
 	defer g.mu.Unlock()
 	_ = g.assembleLocked()
 }
-

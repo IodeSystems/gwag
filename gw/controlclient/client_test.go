@@ -18,9 +18,9 @@ func TestSelfRegister_BuildTag_RejectsUnstable(t *testing.T) {
 		ServiceAddr: "ignored:0",
 		BuildTag:    "v1.2.3",
 		Services: []Service{{
-			Namespace:      "greeter",
-			Version:        "unstable",
-			ProtoSource:    []byte("syntax = \"proto3\"; package greeter.v1; message Probe { string name = 1; } service GreeterService { rpc Hello(Probe) returns (Probe); }"),
+			Namespace:   "greeter",
+			Version:     "unstable",
+			ProtoSource: []byte("syntax = \"proto3\"; package greeter.v1; message Probe { string name = 1; } service GreeterService { rpc Hello(Probe) returns (Probe); }"),
 		}},
 	})
 	if err == nil {
@@ -48,9 +48,9 @@ func TestSelfRegister_NoBuildTag_AllowsUnstable(t *testing.T) {
 		GatewayAddr: "127.0.0.1:1",
 		ServiceAddr: "ignored:0",
 		Services: []Service{{
-			Namespace:      "greeter",
-			Version:        "unstable",
-			ProtoSource:    []byte("syntax = \"proto3\"; package greeter.v1; message Probe { string name = 1; } service GreeterService { rpc Hello(Probe) returns (Probe); }"),
+			Namespace:   "greeter",
+			Version:     "unstable",
+			ProtoSource: []byte("syntax = \"proto3\"; package greeter.v1; message Probe { string name = 1; } service GreeterService { rpc Hello(Probe) returns (Probe); }"),
 		}},
 	})
 	if err == nil {
@@ -72,9 +72,9 @@ func TestSelfRegister_BuildTag_AllowsVN(t *testing.T) {
 		ServiceAddr: "ignored:0",
 		BuildTag:    "v1.2.3",
 		Services: []Service{{
-			Namespace:      "greeter",
-			Version:        "v3",
-			ProtoSource:    []byte("syntax = \"proto3\"; package greeter.v1; message Probe { string name = 1; } service GreeterService { rpc Hello(Probe) returns (Probe); }"),
+			Namespace:   "greeter",
+			Version:     "v3",
+			ProtoSource: []byte("syntax = \"proto3\"; package greeter.v1; message Probe { string name = 1; } service GreeterService { rpc Hello(Probe) returns (Probe); }"),
 		}},
 	})
 	if err == nil {

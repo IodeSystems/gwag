@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	qav1 "github.com/iodesystems/gwag/v2/gw/proto/quotaauth/v1"
 	"github.com/iodesystems/gwag/v2/gw/ir"
+	qav1 "github.com/iodesystems/gwag/v2/gw/proto/quotaauth/v1"
 	"golang.org/x/sync/singleflight"
 )
 

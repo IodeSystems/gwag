@@ -129,4 +129,3 @@ func TestHidesStripsOperationArgs(t *testing.T) {
 		}
 	}
 }
-

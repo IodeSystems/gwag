@@ -108,8 +108,8 @@ func TestMedianInt64(t *testing.T) {
 		{nil, 0},
 		{[]int64{}, 0},
 		{[]int64{5}, 5},
-		{[]int64{3, 1, 2}, 2},        // odd: middle after sort
-		{[]int64{4, 1, 3, 2}, 2},     // even: mean of two middles -> (2+3)/2 = 2 (int divide)
+		{[]int64{3, 1, 2}, 2},         // odd: middle after sort
+		{[]int64{4, 1, 3, 2}, 2},      // even: mean of two middles -> (2+3)/2 = 2 (int divide)
 		{[]int64{10, 20, 30, 40}, 25}, // even: (20+30)/2
 	}
 	for _, c := range cases {

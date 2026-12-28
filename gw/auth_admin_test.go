@@ -276,7 +276,6 @@ func TestForwardOpenAPIHeaders_NoInboundCtx(t *testing.T) {
 	}
 }
 
-
 func TestAdminMiddleware_DestructiveReads(t *testing.T) {
 	tok := []byte("supersecret")
 	tokHex := hex.EncodeToString(tok)

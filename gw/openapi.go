@@ -810,8 +810,8 @@ func buildOpenAPIRequest(
 	}
 
 	var (
-		body        io.Reader
-		contentType string
+		body              io.Reader
+		contentType       string
 		multipartCloseups []*Upload // *Upload readers we own and must close after request finishes
 	)
 	if isMultipartOp(op) || hasUploadArg(gqlArgs) {
@@ -1150,4 +1150,3 @@ func forwardOpenAPIHeaders(ctx context.Context, out *http.Request, allow []strin
 		}
 	}
 }
-

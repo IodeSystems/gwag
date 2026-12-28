@@ -10,9 +10,9 @@ import (
 // plan §4 is the only vocabulary that should ever land in registry KV.
 func TestParseVersion_Accepted(t *testing.T) {
 	cases := []struct {
-		in       string
-		wantStr  string
-		wantN    int
+		in      string
+		wantStr string
+		wantN   int
 	}{
 		{"", "v1", 1},
 		{"v1", "v1", 1},

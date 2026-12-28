@@ -21,10 +21,10 @@ import (
 func IngestGraphQL(data json.RawMessage) (*Service, error) {
 	var wire struct {
 		Schema struct {
-			QueryType        *struct{ Name string }    `json:"queryType"`
-			MutationType     *struct{ Name string }    `json:"mutationType"`
-			SubscriptionType *struct{ Name string }    `json:"subscriptionType"`
-			Types            []wireGraphQLType         `json:"types"`
+			QueryType        *struct{ Name string } `json:"queryType"`
+			MutationType     *struct{ Name string } `json:"mutationType"`
+			SubscriptionType *struct{ Name string } `json:"subscriptionType"`
+			Types            []wireGraphQLType      `json:"types"`
 		} `json:"__schema"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
@@ -528,4 +528,3 @@ type wireGraphQLTypeRef struct {
 	Name   string              `json:"name"`
 	OfType *wireGraphQLTypeRef `json:"ofType"`
 }
-

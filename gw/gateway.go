@@ -56,7 +56,7 @@ type Gateway struct {
 	// schema rebuild can iterate slots directly.
 	slots map[poolKey]*slot
 
-	internal   map[string]bool // namespaces hidden from the public schema
+	internal map[string]bool // namespaces hidden from the public schema
 	// publicNS holds namespaces registered at boot with AsPublic():
 	// visible to admin readers without a token. Guarded by mu.
 	publicNS map[string]bool
@@ -65,8 +65,8 @@ type Gateway struct {
 	// need (admin_roles.go).
 	devToken    atomic.Pointer[[]byte]
 	adminRoutes atomic.Pointer[adminRouteTable]
-	transforms []Transform
-	schema     atomic.Pointer[graphql.Schema]
+	transforms  []Transform
+	schema      atomic.Pointer[graphql.Schema]
 	// schemaAnnotations holds the SDL annotation index for the cached
 	// schema, rebuilt in lockstep by assembleLocked so /schema/graphql
 	// can decorate the served SDL with directives.
@@ -102,13 +102,13 @@ type Gateway struct {
 	// nil = no config observed yet (default-zero MCPConfig). Plan §2
 	// MCP integration.
 	mcpConfig *mcpConfigState
-	cfg        *config
-	cp         *controlPlane
-	gate       gateState // start gate (start_gate.go)
-	lifecycle  *lifecycleMetrics // nil unless the default Prometheus sink is in use
-	tm         *trafficMetrics   // nil unless the default Prometheus sink is in use (metrics_traffic.go)
-	peers      *peerTracker
-	broker     *subBroker
+	cfg       *config
+	cp        *controlPlane
+	gate      gateState         // start gate (start_gate.go)
+	lifecycle *lifecycleMetrics // nil unless the default Prometheus sink is in use
+	tm        *trafficMetrics   // nil unless the default Prometheus sink is in use (metrics_traffic.go)
+	peers     *peerTracker
+	broker    *subBroker
 
 	// verifyHTTP is the probe client (verify.go), built once.
 	verifyHTTP     *http.Client
@@ -435,9 +435,9 @@ type config struct {
 	// "*" makes an entry a prefix match.
 	destructiveReads []string
 	// declHook / declFile: WithDeclarationsHook / WithDeclarationsFile.
-	declHook *DeclarationsHookOptions
-	declFile *DeclarationsFileOptions
-	signerSecret     []byte
+	declHook     *DeclarationsHookOptions
+	declFile     *DeclarationsFileOptions
+	signerSecret []byte
 	openAPIHTTP  *http.Client
 	pprof        bool
 	requestLog   io.Writer
@@ -1594,18 +1594,18 @@ func New(opts ...Option) *Gateway {
 	}
 	cfg.metrics = recording
 	g := &Gateway{
-		cfg:         cfg,
-		slots:       map[poolKey]*slot{},
-		internal:    map[string]bool{},
-		publicNS:    map[string]bool{},
-		wsConns:     map[uintptr]context.CancelFunc{},
-		wsLimit:     newWSLimiter(cfg.wsLimit),
-		life:        life,
-		lifeCancel:  cancel,
-		dispatchers: ir.NewDispatchRegistry(),
-		stats:       stats,
+		cfg:           cfg,
+		slots:         map[poolKey]*slot{},
+		internal:      map[string]bool{},
+		publicNS:      map[string]bool{},
+		wsConns:       map[uintptr]context.CancelFunc{},
+		wsLimit:       newWSLimiter(cfg.wsLimit),
+		life:          life,
+		lifeCancel:    cancel,
+		dispatchers:   ir.NewDispatchRegistry(),
+		stats:         stats,
 		stableChanged: make(chan struct{}, 16),
-		tracer:      newTracer(cfg.tracerProvider),
+		tracer:        newTracer(cfg.tracerProvider),
 	}
 	g.devToken.Store(&devTok)
 	g.clusterLevel.Store(int32(clusterLevelMax()))

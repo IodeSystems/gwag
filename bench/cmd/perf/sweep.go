@@ -20,24 +20,24 @@ import (
 // Sweep is the wire shape one `perf run` invocation produces. The
 // report writer consumes Sweeps verbatim — one Sweep per scenario.
 type Sweep struct {
-	Schema              string      `json:"schema"`
-	Specs               HostSpecs   `json:"specs"`
-	Scenario            string      `json:"scenario"`
-	Target              string      `json:"target"`
-	StartedAt           string      `json:"started_at"`
-	FinishedAt          string      `json:"finished_at"`
-	DurationSec         float64     `json:"duration_seconds_per_rep"`
-	RepsPerStep         int         `json:"reps_per_step"`
-	Warmup              bool        `json:"warmup_rep_discarded"`
+	Schema      string    `json:"schema"`
+	Specs       HostSpecs `json:"specs"`
+	Scenario    string    `json:"scenario"`
+	Target      string    `json:"target"`
+	StartedAt   string    `json:"started_at"`
+	FinishedAt  string    `json:"finished_at"`
+	DurationSec float64   `json:"duration_seconds_per_rep"`
+	RepsPerStep int       `json:"reps_per_step"`
+	Warmup      bool      `json:"warmup_rep_discarded"`
 	// UpstreamLatencyUs is the artificial per-call delay the operator
 	// configured on the upstream service (greeter --delay or the
 	// equivalent on the OpenAPI sibling). Metadata only — the perf
 	// driver does not configure the backend; the operator does.
 	// The report writer surfaces this as the "gateway adds X µs on top
 	// of upstream Y µs" framing. Zero when no rung was configured.
-	UpstreamLatencyUs   int64       `json:"upstream_latency_us"`
-	Steps               []SweepStep `json:"steps"`
-	Knee                *KneeInfo   `json:"knee,omitempty"`
+	UpstreamLatencyUs int64       `json:"upstream_latency_us"`
+	Steps             []SweepStep `json:"steps"`
+	Knee              *KneeInfo   `json:"knee,omitempty"`
 	// Profile is the optional CPU + allocs pprof capture taken at
 	// the recommended-ceiling RPS for this scenario. Populated by
 	// the perf driver when --profile is enabled (default on for the
@@ -51,15 +51,15 @@ type Sweep struct {
 // outputs are kept so the report (and a human looking at the JSON)
 // can drill in.
 type SweepStep struct {
-	TargetRPS               int          `json:"target_rps"`
-	Reps                    []TrafficRep `json:"reps"`
-	AchievedRPSMean         float64      `json:"achieved_rps_mean"`
-	MeanUsMedian            int64        `json:"client_mean_us_median"`
-	P50UsMedian             int64        `json:"client_p50_us_median"`
-	P95UsMedian             int64        `json:"client_p95_us_median"`
-	P99UsMedian             int64        `json:"client_p99_us_median"`
-	SelfMeanUsMedian        int64        `json:"gateway_self_mean_us_median,omitempty"`
-	DispatchMeanUsMedian    int64        `json:"gateway_dispatch_mean_us_median,omitempty"`
+	TargetRPS            int          `json:"target_rps"`
+	Reps                 []TrafficRep `json:"reps"`
+	AchievedRPSMean      float64      `json:"achieved_rps_mean"`
+	MeanUsMedian         int64        `json:"client_mean_us_median"`
+	P50UsMedian          int64        `json:"client_p50_us_median"`
+	P95UsMedian          int64        `json:"client_p95_us_median"`
+	P99UsMedian          int64        `json:"client_p99_us_median"`
+	SelfMeanUsMedian     int64        `json:"gateway_self_mean_us_median,omitempty"`
+	DispatchMeanUsMedian int64        `json:"gateway_dispatch_mean_us_median,omitempty"`
 }
 
 // TrafficRep is a thin wrapper around the JSON the traffic binary
@@ -265,11 +265,11 @@ func runSweep(args []string) error {
 func runStep(sharedTarget runner.Target, rps int, dur time.Duration, reps int, warmup bool, repsDir string) (SweepStep, error) {
 	step := SweepStep{TargetRPS: rps}
 	type aggInputs struct {
-		achievedRPS []float64
-		meanUs      []int64
+		achievedRPS   []float64
+		meanUs        []int64
 		p50, p95, p99 []int64
-		selfMeanUs  []int64
-		dispMeanUs  []int64
+		selfMeanUs    []int64
+		dispMeanUs    []int64
 	}
 	var inputs aggInputs
 	opts := runner.Options{
@@ -331,11 +331,11 @@ func runStep(sharedTarget runner.Target, rps int, dur time.Duration, reps int, w
 // a future bench-traffic/v2 can introduce additive fields without
 // the sweep driver caring.
 type trafficData struct {
-	achievedRPS float64
-	meanUs      int64
+	achievedRPS   float64
+	meanUs        int64
 	p50, p95, p99 int64
-	selfMeanUs  int64
-	dispMeanUs  int64
+	selfMeanUs    int64
+	dispMeanUs    int64
 }
 
 func parseTrafficOutput(raw []byte) (trafficData, error) {

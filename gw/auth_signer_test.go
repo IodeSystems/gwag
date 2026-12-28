@@ -17,8 +17,8 @@ import (
 // outcomes — the rest of the Metrics surface goes through noopMetrics.
 type signRecorder struct {
 	noopMetrics
-	mu     sync.Mutex
-	codes  []string
+	mu    sync.Mutex
+	codes []string
 }
 
 func (s *signRecorder) RecordSignAuth(code string) {

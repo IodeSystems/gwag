@@ -102,5 +102,3 @@ func (g *Gateway) registerProtoDispatchersLocked(filter schemaFilter) {
 		}
 	}
 }
-
-

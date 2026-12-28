@@ -19,6 +19,14 @@ jobs:
       # ui/dist/.gitkeep is tracked, so the Go build needs no UI build.
       - run: go build ./...
       - run: go vet ./...
+      - name: gofmt
+        run: |
+          unformatted=$(git ls-files '*.go' | xargs gofmt -l)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt -w these files:"; echo "$unformatted"; exit 1
+          fi
+      - name: vet the separate modules
+        run: (cd compare/gatbench && go vet ./...)
       - run: go test ./gw/...
 
   ui:

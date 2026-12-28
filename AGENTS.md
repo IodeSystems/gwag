@@ -53,7 +53,7 @@ SR_URL=http://... go test ./events/schemaregistry/   # against a real registry (
 (cd ts/events-schemaregistry && pnpm test)  # @gwag/events-schemaregistry; SR_URL for a real registry
 ```
 
-No linter config (.golangci, etc.) — just `go vet`. No Makefile.
+No linter config (.golangci, etc.): `go vet` and `gofmt -l` (CI fails on any unformatted tracked `.go` file; run `gofmt -w` on what it lists).
 
 ## Proto Generation
 

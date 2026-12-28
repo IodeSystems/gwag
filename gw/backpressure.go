@@ -111,4 +111,3 @@ func (b *backpressureAppendWrapper) DispatchAppend(ctx context.Context, args map
 }
 
 var _ ir.AppendDispatcher = (*backpressureAppendWrapper)(nil)
-

@@ -152,7 +152,7 @@ func decodeToolJSON(res *mcp.CallToolResult, v any) error {
 func jsonNoTextError(res *mcp.CallToolResult) error {
 	parts := []string{}
 	for _, c := range res.Content {
-		parts = append(parts, "(" + describeContent(c) + ")")
+		parts = append(parts, "("+describeContent(c)+")")
 	}
 	return &mcpError{msg: "no TextContent in tool result; got " + strings.Join(parts, ", ")}
 }

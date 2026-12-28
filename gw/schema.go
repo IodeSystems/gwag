@@ -256,4 +256,3 @@ func (g *Gateway) headerInjectorSnapshot() []headerInjector {
 	}
 	return out
 }
-

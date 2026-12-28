@@ -103,8 +103,8 @@ func main() {
 	query := fmt.Sprintf(`subscription { ps_sub(channel: %s) { channel payload payloadType ts } }`, jsonQuote(*channel))
 	subID := "1"
 	if err := writeJSON(ctx, conn, wsMessage{
-		ID:    subID,
-		Type:  "subscribe",
+		ID:      subID,
+		Type:    "subscribe",
 		Payload: mustMarshal(subscribePayload{Query: query}),
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "subscribe: %v\n", err)

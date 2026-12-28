@@ -19,12 +19,12 @@ type perfConfig struct {
 // perfScenario is one row in the YAML — a name, the upstream
 // services it needs registered, the query, and the sweep config.
 type perfScenario struct {
-	Name        string         `yaml:"name"`
-	Description string         `yaml:"description,omitempty"`
-	Services    []perfService  `yaml:"services,omitempty"`
-	Target      string         `yaml:"target"`
-	Query       string         `yaml:"query"`
-	Sweep       perfSweepCfg   `yaml:"sweep"`
+	Name        string        `yaml:"name"`
+	Description string        `yaml:"description,omitempty"`
+	Services    []perfService `yaml:"services,omitempty"`
+	Target      string        `yaml:"target"`
+	Query       string        `yaml:"query"`
+	Sweep       perfSweepCfg  `yaml:"sweep"`
 	// UpstreamLatency is the artificial delay each service is
 	// configured for (matches a `delay` setting on the services
 	// list). Metadata only — the orchestrator passes this through
@@ -109,4 +109,3 @@ func loadPerfConfig(path string) (*perfConfig, error) {
 	}
 	return &cfg, nil
 }
-

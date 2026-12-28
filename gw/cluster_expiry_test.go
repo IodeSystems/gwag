@@ -158,7 +158,6 @@ func waitUntilErr(t *testing.T, within time.Duration, what string, f func() erro
 	}
 }
 
-
 // owners is the sorted registration IDs of g's ns/v1 replicas; nil
 // when the slot is gone.
 func owners(g *Gateway, ns string) []string {

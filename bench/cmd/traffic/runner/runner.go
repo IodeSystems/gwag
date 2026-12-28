@@ -147,10 +147,10 @@ type Target struct {
 // snapshots. Callers print it via PrintPass; --direct adapters
 // capture two and pass them to PrintCompare.
 type PassResult struct {
-	Label    string // "gateway", "direct", etc.; used in compare output
-	Targets  []Target
-	Stats    []*Stats
-	Elapsed  time.Duration
+	Label   string // "gateway", "direct", etc.; used in compare output
+	Targets []Target
+	Stats   []*Stats
+	Elapsed time.Duration
 	// EffectiveConcurrency is the in-flight cap actually applied —
 	// equal to opts.Concurrency on the way in, or autoConcurrency(rps)
 	// when the caller passed 0. Reported so the JSON sidecar carries

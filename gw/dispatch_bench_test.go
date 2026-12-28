@@ -1,11 +1,11 @@
 // Baseline (Ryzen 9 3900X, loopback backend, -benchtime=2s):
 //
-//   BenchmarkProtoDispatcher_Dispatch     ~185 µs/op   10.9 KB/op   174 allocs/op
-//   BenchmarkOpenAPIDispatcher_Dispatch   ~128 µs/op    7.8 KB/op    86 allocs/op
-//   BenchmarkProtoSchemaExec              ~436 µs/op   68.6 KB/op   937 allocs/op   (graphql.Do + Dispatch path; legacy ExecutePlan walker)
-//   BenchmarkProtoSchemaExecAppend        ~201 µs/op   11.5 KB/op   187 allocs/op   (ExecutePlanAppend + DispatchAppend; production path)
-//   BenchmarkOpenAPISchemaExec            ~391 µs/op   68.1 KB/op   937 allocs/op
-//   BenchmarkOpenAPISchemaExecAppend      ~151 µs/op    8.9 KB/op   102 allocs/op
+//	BenchmarkProtoDispatcher_Dispatch     ~185 µs/op   10.9 KB/op   174 allocs/op
+//	BenchmarkOpenAPIDispatcher_Dispatch   ~128 µs/op    7.8 KB/op    86 allocs/op
+//	BenchmarkProtoSchemaExec              ~436 µs/op   68.6 KB/op   937 allocs/op   (graphql.Do + Dispatch path; legacy ExecutePlan walker)
+//	BenchmarkProtoSchemaExecAppend        ~201 µs/op   11.5 KB/op   187 allocs/op   (ExecutePlanAppend + DispatchAppend; production path)
+//	BenchmarkOpenAPISchemaExec            ~391 µs/op   68.1 KB/op   937 allocs/op
+//	BenchmarkOpenAPISchemaExecAppend      ~151 µs/op    8.9 KB/op   102 allocs/op
 //
 // _Dispatch benches isolate the per-call work in front of grpc /
 // net/http (they call ir.Dispatcher directly); _SchemaExec benches
@@ -17,9 +17,9 @@
 // memory, ~5-9× fewer allocations.
 //
 // IR overhead vs pre-cutover (commit 8fd7de8, just before step 3):
-//   * Proto SchemaExec:   431 → 429 µs/op,  973 → 972 allocs/op  — flat
+//   - Proto SchemaExec:   431 → 429 µs/op,  973 → 972 allocs/op  — flat
 //     (nested namespace shape was already the proto convention).
-//   * OpenAPI SchemaExec: 337 → 391 µs/op,  813 → 982 allocs/op  — +16%.
+//   - OpenAPI SchemaExec: 337 → 391 µs/op,  813 → 982 allocs/op  — +16%.
 //     Entirely from step 4's flat → nested namespace shape change
 //     (`pets_v1_getPet` → `pets.v1.getPet`); the IR machinery itself
 //     is invisible. ~50µs / ~170 allocs per request to make the

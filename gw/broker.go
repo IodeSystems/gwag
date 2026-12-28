@@ -37,9 +37,9 @@ type subFanout struct {
 	unsub      func()
 	typed      func(string, gat.Header, []byte, protoreflect.MessageDescriptor) (map[string]any, bool)
 
-	mu       sync.Mutex
-	nextID   uint64
-	targets  map[uint64]chan any
+	mu      sync.Mutex
+	nextID  uint64
+	targets map[uint64]chan any
 }
 
 func newSubBroker(bus gat.Bus) *subBroker {

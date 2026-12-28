@@ -123,37 +123,37 @@ type noopMetrics struct{}
 
 func (noopMetrics) RecordDispatch(context.Context, string, string, string, time.Duration, error) {
 }
-func (noopMetrics) RecordDwell(string, string, string, string, time.Duration)   {}
-func (noopMetrics) RecordBackoff(string, string, string, string, string)        {}
-func (noopMetrics) SetQueueDepth(string, string, string, int)                   {}
-func (noopMetrics) SetReplicaQueueDepth(string, string, string, string, int)    {}
-func (noopMetrics) SetStreamsInflight(string, string, int)                      {}
-func (noopMetrics) SetStreamsInflightTotal(int)                     {}
-func (noopMetrics) RecordSignAuth(string)                              {}
-func (noopMetrics) RecordAdminAuth(string, string)                              {}
-func (noopMetrics) RecordGraphQLSubFanout(string, string)                       {}
-func (noopMetrics) SetGraphQLSubFanoutsActive(string, int)                      {}
-func (noopMetrics) RecordRequest(string, time.Duration, time.Duration)          {}
-func (noopMetrics) RecordPubNoBinding()                                         {}
-func (noopMetrics) RecordWSRejected(string)                                     {}
+func (noopMetrics) RecordDwell(string, string, string, string, time.Duration) {}
+func (noopMetrics) RecordBackoff(string, string, string, string, string)      {}
+func (noopMetrics) SetQueueDepth(string, string, string, int)                 {}
+func (noopMetrics) SetReplicaQueueDepth(string, string, string, string, int)  {}
+func (noopMetrics) SetStreamsInflight(string, string, int)                    {}
+func (noopMetrics) SetStreamsInflightTotal(int)                               {}
+func (noopMetrics) RecordSignAuth(string)                                     {}
+func (noopMetrics) RecordAdminAuth(string, string)                            {}
+func (noopMetrics) RecordGraphQLSubFanout(string, string)                     {}
+func (noopMetrics) SetGraphQLSubFanoutsActive(string, int)                    {}
+func (noopMetrics) RecordRequest(string, time.Duration, time.Duration)        {}
+func (noopMetrics) RecordPubNoBinding()                                       {}
+func (noopMetrics) RecordWSRejected(string)                                   {}
 
 // prometheusMetrics implements Metrics over a Prometheus registry.
 // Created by newPrometheusMetrics; the registry is exposed via
 // MetricsHandler.
 type prometheusMetrics struct {
-	registry      *prometheus.Registry
-	prefix        string
-	hist          *prometheus.HistogramVec
-	dwell         *prometheus.HistogramVec
-	backoff       *prometheus.CounterVec
-	depth         *prometheus.GaugeVec
-	replicaDepth  *prometheus.GaugeVec
-	streams       *prometheus.GaugeVec
-	streamsTotal  prometheus.Gauge
-	signAuth      *prometheus.CounterVec
-	adminAuth     *prometheus.CounterVec
-	gqlSubFanout  *prometheus.CounterVec
-	gqlSubActive  *prometheus.GaugeVec
+	registry        *prometheus.Registry
+	prefix          string
+	hist            *prometheus.HistogramVec
+	dwell           *prometheus.HistogramVec
+	backoff         *prometheus.CounterVec
+	depth           *prometheus.GaugeVec
+	replicaDepth    *prometheus.GaugeVec
+	streams         *prometheus.GaugeVec
+	streamsTotal    prometheus.Gauge
+	signAuth        *prometheus.CounterVec
+	adminAuth       *prometheus.CounterVec
+	gqlSubFanout    *prometheus.CounterVec
+	gqlSubActive    *prometheus.GaugeVec
 	reqDuration     *prometheus.HistogramVec
 	reqSelf         *prometheus.HistogramVec
 	pubNoBinding    prometheus.Counter

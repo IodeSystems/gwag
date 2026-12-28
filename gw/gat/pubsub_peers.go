@@ -24,10 +24,10 @@ const PeerPublishPath = "/_gat/publish"
 const peerSignatureHeader = "X-Gat-Signature"
 
 const (
-	peerQueueDepth      = 256
-	breakerFailThresh   = 5
-	breakerCooldown     = 5 * time.Second
-	peerPublishTimeout  = 3 * time.Second
+	peerQueueDepth     = 256
+	breakerFailThresh  = 5
+	breakerCooldown    = 5 * time.Second
+	peerPublishTimeout = 3 * time.Second
 )
 
 // PeerMesh configures best-effort cross-node pubsub fanout. Peers is
@@ -285,11 +285,11 @@ func readAllLimited(r *http.Request, max int64) ([]byte, error) {
 // breakerCooldown, after which one probe is allowed (half-open). A
 // success closes it; a failure re-opens it.
 type circuitBreaker struct {
-	mu           sync.Mutex
-	failures     int
-	openedAt     time.Time
-	open         bool
-	probing      bool
+	mu       sync.Mutex
+	failures int
+	openedAt time.Time
+	open     bool
+	probing  bool
 }
 
 // allow reports whether a send may proceed. When open, it returns

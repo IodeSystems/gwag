@@ -51,7 +51,7 @@ func TestGraphQLIngest(t *testing.T) {
 	// inner schema out before passing.
 	dataStart := strings.Index(petsIntrospection, `"data":`)
 	dataEnd := strings.LastIndex(petsIntrospection, "}")
-	data := []byte(petsIntrospection[dataStart+len(`"data":`):dataEnd])
+	data := []byte(petsIntrospection[dataStart+len(`"data":`) : dataEnd])
 	svc, err := IngestGraphQL(data)
 	if err != nil {
 		t.Fatalf("IngestGraphQL: %v", err)
@@ -132,7 +132,7 @@ const nestedIntrospection = `{
 func TestGraphQLIngest_NestedNamespaces(t *testing.T) {
 	dataStart := strings.Index(nestedIntrospection, `"data":`)
 	dataEnd := strings.LastIndex(nestedIntrospection, "}")
-	data := []byte(nestedIntrospection[dataStart+len(`"data":`):dataEnd])
+	data := []byte(nestedIntrospection[dataStart+len(`"data":`) : dataEnd])
 	svc, err := IngestGraphQL(data)
 	if err != nil {
 		t.Fatalf("IngestGraphQL: %v", err)
@@ -181,7 +181,7 @@ func TestGraphQLIngest_NestedNamespaces(t *testing.T) {
 func TestGraphQLRender_NestedNamespaces(t *testing.T) {
 	dataStart := strings.Index(nestedIntrospection, `"data":`)
 	dataEnd := strings.LastIndex(nestedIntrospection, "}")
-	data := []byte(nestedIntrospection[dataStart+len(`"data":`):dataEnd])
+	data := []byte(nestedIntrospection[dataStart+len(`"data":`) : dataEnd])
 	svc, err := IngestGraphQL(data)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
@@ -209,7 +209,7 @@ func TestGraphQLRender_FlatProtoFlattensGroupsToProto(t *testing.T) {
 	// group paths into method names with `_` joins.
 	dataStart := strings.Index(nestedIntrospection, `"data":`)
 	dataEnd := strings.LastIndex(nestedIntrospection, "}")
-	data := []byte(nestedIntrospection[dataStart+len(`"data":`):dataEnd])
+	data := []byte(nestedIntrospection[dataStart+len(`"data":`) : dataEnd])
 	svc, err := IngestGraphQL(data)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
@@ -232,7 +232,7 @@ func TestGraphQLRender_FlatProtoFlattensGroupsToProto(t *testing.T) {
 func TestGraphQLRender(t *testing.T) {
 	dataStart := strings.Index(petsIntrospection, `"data":`)
 	dataEnd := strings.LastIndex(petsIntrospection, "}")
-	data := []byte(petsIntrospection[dataStart+len(`"data":`):dataEnd])
+	data := []byte(petsIntrospection[dataStart+len(`"data":`) : dataEnd])
 	svc, err := IngestGraphQL(data)
 	if err != nil {
 		t.Fatalf("ingest: %v", err)

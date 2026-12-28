@@ -33,8 +33,8 @@ type graphResp struct {
 	} `json:"desiredEdges"`
 	ActiveEdges []struct {
 		Caller, ConsumerNamespace, ConsumerVersion, Namespace, Version string
-		Count                                                         uint64
-		Methods                                                       []struct {
+		Count                                                          uint64
+		Methods                                                        []struct {
 			Method string
 			Count  uint64
 		}

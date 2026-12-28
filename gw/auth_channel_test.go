@@ -105,10 +105,10 @@ func TestResolveChannelTier_Pub(t *testing.T) {
 		channel string
 		want    ChannelAuthTier
 	}{
-		{"events.public.foo", ChannelAuthOpen},     // first rule
-		{"events.orders.42", ChannelAuthHMAC},      // second rule (first didn't match)
-		{"audit.write.123", ChannelAuthDelegate},   // third rule
-		{"unrelated.thing", ChannelAuthHMAC},       // no match → default
+		{"events.public.foo", ChannelAuthOpen},   // first rule
+		{"events.orders.42", ChannelAuthHMAC},    // second rule (first didn't match)
+		{"audit.write.123", ChannelAuthDelegate}, // third rule
+		{"unrelated.thing", ChannelAuthHMAC},     // no match → default
 	}
 	for _, tc := range cases {
 		got := g.resolveChannelTier(tc.channel, false)

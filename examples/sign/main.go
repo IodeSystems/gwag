@@ -6,16 +6,16 @@
 // Three things run in-process so this stays one binary:
 //
 //   - gateway     — embedded NATS, control-plane gRPC at :50090,
-//                   GraphQL at :8080. Configured with a signer
-//                   secret; the bearer gate fires for any wire
-//                   call to SignSubscriptionToken.
+//     GraphQL at :8080. Configured with a signer
+//     secret; the bearer gate fires for any wire
+//     call to SignSubscriptionToken.
 //   - control-plane gRPC server on :50090 — the calling service
-//                   uses this exact wire path, presenting the
-//                   signer secret as bearer.
+//     uses this exact wire path, presenting the
+//     signer secret as bearer.
 //   - auth-shim   — HTTP service on :8090. Receives client
-//                   subscribe-token requests, does business authz
-//                   (see allowSubscribe below), then signs via
-//                   the gateway. Returns hmac+ts to the client.
+//     subscribe-token requests, does business authz
+//     (see allowSubscribe below), then signs via
+//     the gateway. Returns hmac+ts to the client.
 //
 // Run:
 //

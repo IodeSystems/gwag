@@ -157,7 +157,7 @@ func PrintCompare(passes ...PassResult) {
 	}
 	if len(rows) >= 2 {
 		base := rows[len(rows)-1] // direct (last)
-		gw := rows[0]              // gateway (first)
+		gw := rows[0]             // gateway (first)
 		fmt.Fprintf(tw, "  Δ (gateway − direct)\t-\t%s (%s)\t%s (%s)\t%s (%s)\t%s (%s)\t-\t-\n",
 			fmtSeconds(gw.pmean-base.pmean), pctDelta(gw.pmean, base.pmean),
 			fmtSeconds(gw.p50-base.p50), pctDelta(gw.p50, base.p50),

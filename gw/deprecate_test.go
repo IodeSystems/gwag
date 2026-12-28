@@ -148,8 +148,8 @@ func TestParseDeprecatedKey(t *testing.T) {
 	}{
 		{"greeter_v1", "greeter", "v1", true},
 		{"users_unstable", "users", "unstable", true},
-		{"_v1", "", "v1", false},  // empty namespace
-		{"greeter_", "greeter", "", false},  // empty version
+		{"_v1", "", "v1", false},           // empty namespace
+		{"greeter_", "greeter", "", false}, // empty version
 		{"noseparator", "", "", false},
 	}
 	for _, c := range cases {

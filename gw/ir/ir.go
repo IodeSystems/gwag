@@ -379,10 +379,10 @@ type Field struct {
 	Nullable     bool // OpenAPI `nullable:true` / 3.1 type "null": present-but-null
 	//             allowed. GraphQL non-null requires Required && !Nullable.
 	Description string
-	Deprecated   string
-	Ref          string       // `@ref` source-of-truth marker (see Operation.Ref)
-	Annotations  []Annotation // SDL-visible directives (see Operation.Annotations)
-	Default      any
+	Deprecated  string
+	Ref         string       // `@ref` source-of-truth marker (see Operation.Ref)
+	Annotations []Annotation // SDL-visible directives (see Operation.Annotations)
+	Default     any
 
 	// Proto-specific:
 	ProtoNumber int32 // ≥1 for proto-origin; 0 for synthesized fields

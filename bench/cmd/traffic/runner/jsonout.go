@@ -53,7 +53,7 @@ type TargetStats struct {
 // ServerMetrics is enabled and /api/metrics was reachable on both
 // pre- and post-snapshots.
 type GatewayStats struct {
-	Dispatches []DispatchStats          `json:"dispatches,omitempty"`
+	Dispatches []DispatchStats         `json:"dispatches,omitempty"`
 	Ingress    map[string]IngressStats `json:"ingress,omitempty"`
 }
 

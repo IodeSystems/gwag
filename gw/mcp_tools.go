@@ -115,13 +115,13 @@ type schemaSearchInput struct {
 // come from the IR so they reflect the post-transform truth the
 // gateway will actually expose.
 type schemaSearchEntry struct {
-	Path        string             `json:"path"`
-	Kind        schemaOpKind       `json:"kind"`
-	Namespace   string             `json:"namespace"`
-	Version     string             `json:"version"`
-	Description string             `json:"description,omitempty"`
-	Args        []schemaSearchArg  `json:"args"`
-	OutputType  string             `json:"outputType,omitempty"`
+	Path        string            `json:"path"`
+	Kind        schemaOpKind      `json:"kind"`
+	Namespace   string            `json:"namespace"`
+	Version     string            `json:"version"`
+	Description string            `json:"description,omitempty"`
+	Args        []schemaSearchArg `json:"args"`
+	OutputType  string            `json:"outputType,omitempty"`
 }
 
 // schemaSearchArg projects ir.Arg onto the MCP wire shape. Type is a
@@ -370,30 +370,30 @@ func scalarKindName(k ir.ScalarKind) string {
 // without round-tripping. The closure walk is bounded by the IR's
 // natural cycle-breaking (Types is keyed by name; we mark visited).
 type schemaExpandResult struct {
-	Path  string            `json:"path,omitempty"`
-	Op    *schemaExpandOp   `json:"op,omitempty"`
-	Type  *schemaExpandType `json:"type,omitempty"`
+	Path  string             `json:"path,omitempty"`
+	Op    *schemaExpandOp    `json:"op,omitempty"`
+	Type  *schemaExpandType  `json:"type,omitempty"`
 	Types []schemaExpandType `json:"types"`
 }
 
 type schemaExpandOp struct {
-	Path        string             `json:"path"`
-	Kind        schemaOpKind       `json:"kind"`
-	Namespace   string             `json:"namespace"`
-	Version     string             `json:"version"`
-	Description string             `json:"description,omitempty"`
-	Args        []schemaSearchArg  `json:"args"`
-	OutputType  string             `json:"outputType,omitempty"`
-	Deprecated  string             `json:"deprecated,omitempty"`
+	Path        string            `json:"path"`
+	Kind        schemaOpKind      `json:"kind"`
+	Namespace   string            `json:"namespace"`
+	Version     string            `json:"version"`
+	Description string            `json:"description,omitempty"`
+	Args        []schemaSearchArg `json:"args"`
+	OutputType  string            `json:"outputType,omitempty"`
+	Deprecated  string            `json:"deprecated,omitempty"`
 }
 
 type schemaExpandType struct {
-	Name        string                 `json:"name"`
-	Kind        string                 `json:"kind"` // "object" / "enum" / "union" / "interface" / "scalar" / "input"
-	Description string                 `json:"description,omitempty"`
-	Fields      []schemaExpandField    `json:"fields,omitempty"`
+	Name        string                  `json:"name"`
+	Kind        string                  `json:"kind"` // "object" / "enum" / "union" / "interface" / "scalar" / "input"
+	Description string                  `json:"description,omitempty"`
+	Fields      []schemaExpandField     `json:"fields,omitempty"`
 	EnumValues  []schemaExpandEnumValue `json:"enumValues,omitempty"`
-	Variants    []string               `json:"variants,omitempty"`
+	Variants    []string                `json:"variants,omitempty"`
 }
 
 type schemaExpandField struct {
