@@ -533,8 +533,21 @@ func (t *peerTracker) evacuations(ctx context.Context) (map[string]evacuatingPee
 // evacuating reports whether a node is being evacuated. A read error
 // counts as yes: the caller skips a raise, and the next tick retries.
 func (t *peerTracker) evacuating(ctx context.Context) bool {
+	return t.raiseHold(ctx) != nil
+}
+
+// raiseHold is why a replica raise must wait: errRaiseHeld while a node
+// is being evacuated, an error when the records cannot be read (a
+// transient JetStream state, worth a quick retry), nil otherwise.
+func (t *peerTracker) raiseHold(ctx context.Context) error {
 	m, err := t.evacuations(ctx)
-	return err != nil || len(m) > 0
+	if err != nil {
+		return fmt.Errorf("read evacuation records: %w", err)
+	}
+	if len(m) > 0 {
+		return errRaiseHeld
+	}
+	return nil
 }
 
 // moveOffEvacuating sends $JS.API.SERVER.EVACUATE again for every

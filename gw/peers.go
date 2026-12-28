@@ -125,6 +125,9 @@ type peerTracker struct {
 	// reconcilePending is a kick it has not run for yet.
 	reconciling      atomic.Bool
 	reconcilePending atomic.Bool
+	// reconcileRetry is the wait before a failed raise is retried
+	// (0: no retry pending); see retryReconcile.
+	reconcileRetry atomic.Int64
 
 	rec *reconciler
 }
@@ -441,7 +444,11 @@ func (t *peerTracker) kickReconcile(ctx context.Context) {
 	go func() {
 		for {
 			for t.reconcilePending.Swap(false) {
-				t.reconcileReplicas(ctx)
+				if err := t.reconcileReplicas(ctx); err != nil && !errors.Is(err, errRaiseHeld) {
+					t.retryReconcile(ctx)
+				} else {
+					t.reconcileRetry.Store(0)
+				}
 			}
 			t.reconciling.Store(false)
 			// A kick between the last Swap and the Store saw
@@ -452,6 +459,33 @@ func (t *peerTracker) kickReconcile(ctx context.Context) {
 		}
 	}()
 }
+
+// retryReconcile kicks reconcileReplicas again after a backoff from
+// reconcileRetryMin, doubling to reconcileRetryMax, so a raise that met
+// a transient JetStream error (a placement that briefly sees a peer
+// offline, an unreadable evacuation record) is not left until the next
+// refresh tick, peerTTL/peerTTLPerRefresh later. A raise held by an
+// evacuation is not retried here: clearing the evacuation kicks one.
+func (t *peerTracker) retryReconcile(ctx context.Context) {
+	d := time.Duration(t.reconcileRetry.Load())
+	switch {
+	case d == 0:
+		d = reconcileRetryMin
+	case d < reconcileRetryMax:
+		d = min(2*d, reconcileRetryMax)
+	}
+	t.reconcileRetry.Store(int64(d))
+	time.AfterFunc(d, func() {
+		if ctx.Err() == nil {
+			t.kickReconcile(ctx)
+		}
+	})
+}
+
+const (
+	reconcileRetryMin = 250 * time.Millisecond
+	reconcileRetryMax = 5 * time.Second
+)
 
 // sweepPeers is the backstop for a peer delete the watch can no
 // longer deliver, by the rule of reconciler.sweepLoop: a live peer
@@ -558,7 +592,7 @@ var replicaBuckets = []string{
 // one whose answer this node never got) is not sent again. No raise
 // while a node is being evacuated (cluster_evacuate.go): the new
 // replicas could be placed on it. The refresh tick retries.
-func (t *peerTracker) reconcileReplicas(ctx context.Context) {
+func (t *peerTracker) reconcileReplicas(ctx context.Context) error {
 	t.replMu.Lock()
 	defer t.replMu.Unlock()
 	t.mu.Lock()
@@ -568,16 +602,18 @@ func (t *peerTracker) reconcileReplicas(ctx context.Context) {
 	// An event stream can be below the buckets: its raise failed in a
 	// setReplicas whose bucket raises went through.
 	if desired <= cur && !t.gw.eventStreamBelow(ctx, t.js, desired) {
-		return
+		return nil
 	}
-	if t.evacuating(ctx) {
-		return
+	if err := t.raiseHold(ctx); err != nil {
+		return err
 	}
 	if err := t.setReplicas(ctx, desired, false); err != nil {
-		// Best-effort. The next peer change or refresh tick retries.
-		return
+		// Best-effort. kickReconcile retries soon; the next peer
+		// change or refresh tick does too.
+		return err
 	}
 	t.currentR.Store(int32(max(cur, desired)))
+	return nil
 }
 
 // syncReplicasLocked sets currentR to the lowest replica count of the
@@ -637,8 +673,10 @@ func (t *peerTracker) setReplicas(ctx context.Context, r int, lower bool) error 
 		// A raise on a node that is not the meta leader takes seconds
 		// per bucket; an evacuation recorded meanwhile stops the rest
 		// (reconcileReplicas checked only before the first).
-		if !lower && t.evacuating(c) {
-			return errRaiseHeld
+		if !lower {
+			if err := t.raiseHold(c); err != nil {
+				return err
+			}
 		}
 		_, err := applyStream(c, t.js, b, leader, func(cur *jetstream.StreamConfig) (jetstream.StreamConfig, bool) {
 			if cur == nil {
@@ -653,8 +691,10 @@ func (t *peerTracker) setReplicas(ctx context.Context, r int, lower bool) error 
 		}
 	}
 	// Named-channel event streams follow the same policy.
-	if !lower && t.evacuating(c) {
-		return errRaiseHeld
+	if !lower {
+		if err := t.raiseHold(c); err != nil {
+			return err
+		}
 	}
 	if err := t.gw.setEventStreamReplicas(c, t.js, r, lower, leader); err != nil && firstErr == nil {
 		firstErr = err

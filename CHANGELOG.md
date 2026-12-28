@@ -9,6 +9,9 @@ changes on MINOR, drops on MAJOR.
 
 ## Unreleased
 
+### Fixed
+- Cluster: a replica raise that met a transient JetStream error (placement briefly seeing a peer offline, an unreadable evacuation record) is retried after 250 ms, doubling to 5 s, instead of at the next peer refresh (10 s), so buckets and event streams no longer sit below the policy that long.
+
 ## v2.13.0 — 2026-12-27
 
 gat calls in process run huma's own request pipeline over GraphQL and gRPC, streams included, so they hand a handler what the same REST call does: `default` tags, header parameters, `UnmarshalJSON`, range checks. A conformance suite pins it. Also exact big integers, `uint32` as `Long`, and dependency bumps.
