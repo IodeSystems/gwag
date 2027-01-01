@@ -172,7 +172,7 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 					procedure,
 					connectUnary(srv, cap, md, procedure),
 					connect.WithSchema(md),
-					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked || cap.Pipelined, md), jsonPlanFor(cap, md))),
+					connect.WithRequestInitializer(newRequestInitializer(wireDecoderFor(cap.Input, cap.IROp, cap.Checked || cap.Pipelined, md), argsPlanFor(cap, md))),
 					connect.WithCodec(fastProtoCodec{}),
 					connect.WithHandlerOptions(jsonCodecs...),
 				)
@@ -185,17 +185,18 @@ func (srv *Server) Register(mux gat.HandleMux, prefix string) error {
 	return nil
 }
 
-// jsonPlanFor is a fast op's JSON fast path (connect_json.go), or nil.
-func jsonPlanFor(cap *gatx.Op, md protoreflect.MethodDescriptor) *jsonPlan {
+// argsPlanFor is a fast op's args plan (connect_argsplan.go): its
+// request, JSON or binary, decoded straight into args. Or nil.
+func argsPlanFor(cap *gatx.Op, md protoreflect.MethodDescriptor) *argsPlan {
 	if !cap.Fast || cap.IROp == nil {
 		return nil
 	}
-	return newJSONPlan(md.Input())
+	return newArgsPlan(md.Input())
 }
 
-// wireDecoderFor is the operation's wire fast path, or nil. Input
-// checks need the request as args, which only the dynamicpb message
-// gives, so a checked operation keeps that path.
+// wireDecoderFor is the operation's wire fast path into its input, or
+// nil. Input checks need the request as args, so a checked operation
+// does not take it; a fast one decodes into args instead (argsPlanFor).
 func wireDecoderFor(inputType reflect.Type, irOp *ir.Operation, checked bool, md protoreflect.MethodDescriptor) *requestDecoder {
 	if checked {
 		return nil

@@ -134,7 +134,7 @@ var jsonSeeds = []string{
 
 func TestJSONPlanMatchesProtojson(t *testing.T) {
 	md := jsonTestDesc(t)
-	p := newJSONPlan(md)
+	p := newArgsPlan(md)
 	if p == nil {
 		t.Fatal("no JSON plan for the test message")
 	}
@@ -153,7 +153,7 @@ func TestJSONPlanMatchesProtojson(t *testing.T) {
 
 func FuzzJSONPlan(f *testing.F) {
 	md := jsonTestDesc(f)
-	p := newJSONPlan(md)
+	p := newArgsPlan(md)
 	for _, s := range jsonSeeds {
 		f.Add([]byte(s))
 	}
@@ -164,9 +164,9 @@ func FuzzJSONPlan(f *testing.F) {
 
 // checkJSONPlan fails when the plan decodes data other than protojson
 // plus messageToPipelineArgs would, and reports whether it decoded it.
-func checkJSONPlan(t *testing.T, p *jsonPlan, md protoreflect.MessageDescriptor, data []byte) bool {
+func checkJSONPlan(t *testing.T, p *argsPlan, md protoreflect.MessageDescriptor, data []byte) bool {
 	t.Helper()
-	got, ok := p.decode(data)
+	got, ok := p.decodeJSON(data)
 	if !ok {
 		return false
 	}

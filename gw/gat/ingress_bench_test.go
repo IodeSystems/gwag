@@ -28,10 +28,12 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/dynamicpb"
 
 	"github.com/iodesystems/gwag/v2/gw/gat"
 	"github.com/iodesystems/gwag/v2/gw/gat/grpcgat"
@@ -144,6 +146,14 @@ func newGraphQLReq(query string) *http.Request {
 // the connect benchmark doesn't hardcode gat's naming rules.
 func connectProcedure(tb testing.TB, mux *http.ServeMux, operationID string) string {
 	tb.Helper()
+	m := connectMethod(tb, mux, operationID)
+	return "/" + string(m.Parent().FullName()) + "/" + string(m.Name())
+}
+
+// connectMethod is the proto method of operationID, from the gateway's
+// rendered schema.
+func connectMethod(tb testing.TB, mux *http.ServeMux, operationID string) protoreflect.MethodDescriptor {
+	tb.Helper()
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/schema/proto", nil))
 	if rec.Code != http.StatusOK {
@@ -157,7 +167,7 @@ func connectProcedure(tb testing.TB, mux *http.ServeMux, operationID string) str
 	if err != nil {
 		tb.Fatalf("NewFiles: %v", err)
 	}
-	var found string
+	var found protoreflect.MethodDescriptor
 	files.RangeFiles(func(fd protoreflect.FileDescriptor) bool {
 		svcs := fd.Services()
 		for i := 0; i < svcs.Len(); i++ {
@@ -166,14 +176,14 @@ func connectProcedure(tb testing.TB, mux *http.ServeMux, operationID string) str
 			for j := 0; j < methods.Len(); j++ {
 				m := methods.Get(j)
 				if strings.EqualFold(string(m.Name()), operationID) {
-					found = "/" + string(svc.FullName()) + "/" + string(m.Name())
+					found = m
 					return false
 				}
 			}
 		}
 		return true
 	})
-	if found == "" {
+	if found == nil {
 		tb.Fatalf("no proto method for operation %q", operationID)
 	}
 	return found
@@ -331,6 +341,34 @@ func BenchmarkGatIngressCreate_ConnectJSON(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		serveOK(b, mux, newConnectReq(proc, body))
+	}
+}
+
+// The same request in the binary codec: createProjects has required
+// fields, so it is a checked op and decodes into args.
+func BenchmarkGatIngressCreate_ConnectProto(b *testing.B) {
+	mux := benchGateway(b)
+	m := connectMethod(b, mux, "createProjects")
+	proc := "/" + string(m.Parent().FullName()) + "/" + string(m.Name())
+	msg := dynamicpb.NewMessage(m.Input())
+	if err := protojson.Unmarshal([]byte(benchCreateBody()), msg); err != nil {
+		b.Fatal(err)
+	}
+	body, err := proto.Marshal(msg)
+	if err != nil {
+		b.Fatal(err)
+	}
+	newReq := func() *http.Request {
+		r := httptest.NewRequest(http.MethodPost, "/api/grpc"+proc, bytes.NewReader(body))
+		r.Header.Set("Content-Type", "application/proto")
+		r.Header.Set("Connect-Protocol-Version", "1")
+		return r
+	}
+	serveOK(b, mux, newReq())
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		serveOK(b, mux, newReq())
 	}
 }
 

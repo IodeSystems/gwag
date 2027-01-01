@@ -64,10 +64,10 @@ type wireRequest struct {
 	// in is the decoded *I, set when the fast path ran.
 	in any
 
-	// jdec is a fast op's JSON plan; args the JSON decoded by it, set
-	// when it ran (connect_json.go).
-	jdec *jsonPlan
-	args map[string]any
+	// aplan is a fast op's args plan; args the request decoded by it,
+	// set when it ran (connect_argsplan.go: JSON or binary).
+	aplan *argsPlan
+	args  map[string]any
 
 	// msg is the dynamicpb form, built only when something asks for a
 	// proto message: a non-binary codec, or an operation without a
@@ -78,7 +78,7 @@ type wireRequest struct {
 // newRequestInitializer returns the connect.WithRequestInitializer
 // that gives each request its descriptor and the operation's decoder.
 // dec may be nil.
-func newRequestInitializer(dec *requestDecoder, jdec *jsonPlan) func(connect.Spec, any) error {
+func newRequestInitializer(dec *requestDecoder, aplan *argsPlan) func(connect.Spec, any) error {
 	return func(spec connect.Spec, msg any) error {
 		r, ok := msg.(*wireRequest)
 		if !ok {
@@ -90,7 +90,7 @@ func newRequestInitializer(dec *requestDecoder, jdec *jsonPlan) func(connect.Spe
 		}
 		r.md = md.Input()
 		r.dec = dec
-		r.jdec = jdec
+		r.aplan = aplan
 		return nil
 	}
 }
@@ -104,6 +104,12 @@ func (r *wireRequest) unmarshalProto(data []byte) error {
 		}
 		r.in = in
 		return nil
+	}
+	if r.aplan != nil {
+		if args, ok := r.aplan.decodeWire(data); ok {
+			r.args = args
+			return nil
+		}
 	}
 	// Merge=false matches the stock codec, as in fastProtoCodec.
 	return proto.UnmarshalOptions{AllowPartial: true, Merge: false}.Unmarshal(data, r.message())

@@ -102,8 +102,8 @@ func (fastJSONCodec) MarshalAppend(dst []byte, msg any) ([]byte, error) {
 }
 
 func (fastJSONCodec) Unmarshal(data []byte, msg any) error {
-	if r, ok := msg.(*wireRequest); ok && r.jdec != nil {
-		if args, ok := r.jdec.decode(data); ok {
+	if r, ok := msg.(*wireRequest); ok && r.aplan != nil {
+		if args, ok := r.aplan.decodeJSON(data); ok {
 			r.args = args
 			return nil
 		}

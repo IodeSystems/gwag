@@ -7,13 +7,13 @@ package grpcgat
 // messageToPipelineArgs of the request message. Over the JSON codec that
 // message only exists to be walked: protojson fills a dynamicpb message
 // field by field (a value per field, boxed to check its type), and the
-// walk reads it back into maps. jsonPlan reads the JSON once, by the
-// message descriptor, into those maps.
+// walk reads it back into maps. decodeJSON reads the JSON once, by the
+// args plan (connect_argsplan.go), into those maps.
 //
 // The output must equal messageToPipelineArgs(protojson.Unmarshal(data))
-// for every input protojson accepts, and decode must not accept what
+// for every input protojson accepts, and decodeJSON must not accept what
 // protojson refuses: either mistake hands the handler a plausible input.
-// So decode reports ok=false, and the codec runs protojson, for anything
+// So decodeJSON reports ok=false, and the codec runs protojson, for anything
 // it does not reproduce exactly: a number in a form other than a plain
 // integer where an integer goes, a float as a string other than NaN and
 // the infinities, an enum name the enum lacks (protojson drops it), null
@@ -30,22 +30,12 @@ import (
 	"io"
 	"math"
 	"strconv"
-	"strings"
 	"sync"
 
 	"encoding/json/jsontext"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
-
-	"github.com/iodesystems/gwag/v2/gw/ir/irproto"
 )
-
-// jsonMaxDepth bounds nesting; past it protojson decides (its limit is
-// far deeper, so it accepts what this declines).
-const jsonMaxDepth = 64
-
-// jsonMaxFields bounds the fields of one message: seen is a bitset.
-const jsonMaxFields = 256
 
 // jsonDecoder is a pooled decoder and its reader: a new one per request
 // costs more allocations than a small request's whole decode.
@@ -60,112 +50,8 @@ var jsonDecoders = sync.Pool{New: func() any {
 	return jd
 }}
 
-type jsonPlan struct {
-	root *jsonMsg
-}
-
-type jsonMsg struct {
-	byName map[string]*jsonField
-	// listRow: the message is a list row (irproto.IsListRow); its value
-	// is its one list field's, as pipelineValue reads it.
-	listRow *jsonField
-	nFields int
-}
-
-type jsonField struct {
-	idx      int
-	key      string // output key, as pipelineMap names it
-	kind     protoreflect.Kind
-	list     bool
-	presence bool // a zero is kept (fd.HasPresence)
-	msg      *jsonMsg
-
-	enumByName map[string]protoreflect.EnumNumber
-	enumOut    map[protoreflect.EnumNumber]string
-}
-
-// newJSONPlan plans md, or returns nil when md has a shape decode does
-// not reproduce.
-func newJSONPlan(md protoreflect.MessageDescriptor) *jsonPlan {
-	root := planJSONMsg(md, map[protoreflect.FullName]*jsonMsg{})
-	if root == nil || root.listRow != nil {
-		return nil
-	}
-	return &jsonPlan{root: root}
-}
-
-func planJSONMsg(md protoreflect.MessageDescriptor, seen map[protoreflect.FullName]*jsonMsg) *jsonMsg {
-	if m, ok := seen[md.FullName()]; ok {
-		return m
-	}
-	if strings.HasPrefix(string(md.FullName()), "google.protobuf.") || irproto.IsMapValueBox(md) {
-		return nil
-	}
-	fields := md.Fields()
-	if fields.Len() > jsonMaxFields {
-		return nil
-	}
-	for i := range md.Oneofs().Len() {
-		if !md.Oneofs().Get(i).IsSynthetic() {
-			return nil
-		}
-	}
-	m := &jsonMsg{byName: make(map[string]*jsonField, 2*fields.Len()), nFields: fields.Len()}
-	seen[md.FullName()] = m
-	plans := make([]*jsonField, fields.Len())
-	for i := range fields.Len() {
-		fd := fields.Get(i)
-		if fd.IsMap() || fd.IsExtension() {
-			return nil
-		}
-		f := &jsonField{idx: i, key: string(fd.Name()), kind: fd.Kind(), list: fd.IsList(), presence: fd.HasPresence()}
-		if fd.HasJSONName() {
-			f.key = fd.JSONName()
-		}
-		switch fd.Kind() {
-		case protoreflect.BytesKind, protoreflect.GroupKind:
-			return nil
-		case protoreflect.MessageKind:
-			if f.msg = planJSONMsg(fd.Message(), seen); f.msg == nil {
-				return nil
-			}
-		case protoreflect.EnumKind:
-			ed := fd.Enum()
-			if strings.HasPrefix(string(ed.FullName()), "google.protobuf.") {
-				return nil
-			}
-			f.enumByName = map[string]protoreflect.EnumNumber{}
-			f.enumOut = map[protoreflect.EnumNumber]string{}
-			for j := range ed.Values().Len() {
-				ev := ed.Values().Get(j)
-				f.enumByName[string(ev.Name())] = ev.Number()
-				if _, dup := f.enumOut[ev.Number()]; dup {
-					continue // an alias: ByNumber gives the first
-				}
-				out := string(ev.Name())
-				if ext, ok := strings.CutPrefix(out, string(ed.Name())+"_"); ok {
-					out = ext
-				}
-				f.enumOut[ev.Number()] = out
-			}
-		}
-		plans[i] = f
-	}
-	// As protojson looks a name up: the JSON name, then the proto name.
-	for i, f := range plans {
-		m.byName[string(fields.Get(i).Name())] = f
-	}
-	for i, f := range plans {
-		m.byName[fields.Get(i).JSONName()] = f
-	}
-	if irproto.IsListRow(md) {
-		m.listRow = plans[0]
-	}
-	return m
-}
-
-// decode returns the args for data, or ok=false where protojson decides.
-func (p *jsonPlan) decode(data []byte) (map[string]any, bool) {
+// decodeJSON returns the args for data, or ok=false where protojson decides.
+func (p *argsPlan) decodeJSON(data []byte) (map[string]any, bool) {
 	jd := jsonDecoders.Get().(*jsonDecoder)
 	jd.r.Reset(data)
 	jd.dec.Reset(&jd.r)
@@ -186,15 +72,15 @@ func (p *jsonPlan) decode(data []byte) (map[string]any, bool) {
 }
 
 // object decodes one JSON object as m.
-func (m *jsonMsg) object(dec *jsontext.Decoder, depth int) (map[string]any, bool) {
-	if depth > jsonMaxDepth {
+func (m *argsMsg) object(dec *jsontext.Decoder, depth int) (map[string]any, bool) {
+	if depth > argsMaxDepth {
 		return nil, false
 	}
 	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '{' {
 		return nil, false
 	}
 	out := make(map[string]any, m.nFields)
-	var seen [jsonMaxFields / 64]uint64
+	var seen [argsMaxFields / 64]uint64
 	for {
 		if dec.PeekKind() == '}' {
 			if _, err := dec.ReadToken(); err != nil {
@@ -260,7 +146,7 @@ func (m *jsonMsg) object(dec *jsontext.Decoder, depth int) (map[string]any, bool
 }
 
 // value is a message field's value as pipelineValue renders it.
-func (m *jsonMsg) value(dec *jsontext.Decoder, depth int) (any, bool) {
+func (m *argsMsg) value(dec *jsontext.Decoder, depth int) (any, bool) {
 	obj, ok := m.object(dec, depth)
 	if !ok {
 		return nil, false
@@ -274,7 +160,7 @@ func (m *jsonMsg) value(dec *jsontext.Decoder, depth int) (any, bool) {
 	return obj, true
 }
 
-func (f *jsonField) listValue(dec *jsontext.Decoder, depth int) ([]any, bool) {
+func (f *argsField) listValue(dec *jsontext.Decoder, depth int) ([]any, bool) {
 	if tok, err := dec.ReadToken(); err != nil || tok.Kind() != '[' {
 		return nil, false
 	}
@@ -305,7 +191,7 @@ func (f *jsonField) listValue(dec *jsontext.Decoder, depth int) ([]any, bool) {
 
 // scalar reads one scalar as valueToAny / pipelineValue render it, and
 // whether it is the zero proto3 leaves unset.
-func (f *jsonField) scalar(dec *jsontext.Decoder) (v any, zero, ok bool) {
+func (f *argsField) scalar(dec *jsontext.Decoder) (v any, zero, ok bool) {
 	raw, err := dec.ReadValue()
 	if err != nil {
 		return nil, false, false

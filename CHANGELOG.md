@@ -11,6 +11,7 @@ changes on MINOR, drops on MAJOR.
 
 ### Changed
 - Releases: development moves to `dev`; a release is cut as the branch `vX.Y.x`, tested as `vX.Y.Z-rc.N` tags (GitHub prereleases, image `:X.Y.Z-rc.N`, not `:latest`) and finalized on the rc's commit; `main` is the latest release. Each tag needs ci.yml to have passed on its commit. `checksums.txt` is signed with minisign (`checksums.txt.minisig`, trusted comment `gwag <version> checksums`, key `release/minisign.pub`). `:latest` moves only for the newest final. [`RELEASE.md`](./RELEASE.md).
+- grpcgat: a binary (proto) request to a fast op is decoded straight into its args, as Connect JSON is since v2.14.2 (no dynamicpb message); anything it does not reproduce exactly falls back to `proto.Unmarshal`. Ops with a required field gain the most: binary 25-row create 389 → 254 allocs per call.
 
 ## v2.14.2 — 2026-12-28
 
