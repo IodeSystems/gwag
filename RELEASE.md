@@ -126,19 +126,22 @@ sha256sum -c --ignore-missing checksums.txt
 
 ### The key's first setup
 
-`release/minisign.pub` is a placeholder until gwag's key is registered;
-`make release` refuses it.
+`release/minisign.pub` is a placeholder until gwag's key is bound;
+`make release` refuses it. gwag signs with dun's key (the org release
+key, which para also uses); the trusted comment tells the three apart,
+and gwag's proposers may sign only `gwag …` comments.
 
 ```
-printf 'WEBSIGN_URL=https://websign.<host>\nWEBSIGN_PRODUCT=gwag\n' >> .env.local
-websign enroll     # prints the approval link and code
+printf 'WEBSIGN_URL=https://websign.iodesystems.com\nWEBSIGN_PRODUCT=gwag\n' >> .env.local
+trust enroll --product gwag --borrow dun     # prints the approval link and code
 ```
 
-On websign's page, approve the enrollment with its code: **Register a
-key** for the product `gwag`, save it to 1Password, fill it back. Put the
-public key file the page shows in `release/minisign.pub` and commit it on
-dev (it reaches the next release branch). `.env.local` holds the
-proposer's token and is gitignored.
+On trust's page, approve the enrollment with its code and dun's key
+(filled from 1Password). Put dun's public key
+(`dun/release/minisign.pub`) in `release/minisign.pub` and commit it on
+dev (it reaches the next release branch). A later proposer (another
+machine) enrolls with plain `trust enroll` and is approved with the same
+key. `.env.local` holds the proposer's token and is gitignored.
 
 ## Versions
 

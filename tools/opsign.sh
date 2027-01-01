@@ -12,12 +12,12 @@
 # 1Password guards it; a key with a password is asked for it here.
 # MINISIGN_KEY, a secret key FILE, is used instead when set (no 1Password).
 #
-# websign is the default when .env.local (the repo root's) has a
-# WEBSIGN_TOKEN (websign enroll; github.com/iodesystems/trust): the
+# websign (now trust) is the default when .env.local (the repo root's) has a
+# WEBSIGN_TOKEN (trust enroll; github.com/iodesystems/trust): the
 # request goes to websign, whose page lists it; Carl opens it on his phone or
 # laptop, 1Password fills gwag's key into the page, and the page signs in his
 # browser. Nothing here holds or reads the key, so this is the way to sign
-# from a session he is not sitting at. Needs websign on PATH, not minisign or
+# from a session he is not sitting at. Needs trust (or websign) on PATH, not minisign or
 # op. MINISIGN_VIA=op (or MINISIGN_KEY) signs here instead.
 #
 # The trusted comment is what binds a signature to what it is for: a
@@ -39,8 +39,10 @@ if [ -z "$via" ] && [ -z "${MINISIGN_KEY:-}" ] && grep -q '^WEBSIGN_TOKEN=' "$ro
 	via=websign
 fi
 if [ "$via" = websign ]; then
-	command -v websign >/dev/null || { echo "opsign: websign is not installed (github.com/iodesystems/trust: make build, put it on PATH)" >&2; exit 1; }
-	exec websign sign -env "$root/.env.local" -comment "$comment" -o "$file.minisig" "$file"
+	# trust is websign's new name (same flags, same .env.local); either will do.
+	cli=$(command -v trust || command -v websign || true)
+	[ -n "$cli" ] || { echo "opsign: trust (websign) is not installed (github.com/iodesystems/trust: make build, put it on PATH)" >&2; exit 1; }
+	exec "$cli" sign -env "$root/.env.local" -comment "$comment" -o "$file.minisig" "$file"
 fi
 command -v minisign >/dev/null || { echo "opsign: minisign is not installed" >&2; exit 1; }
 
