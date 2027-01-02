@@ -126,10 +126,11 @@ sha256sum -c --ignore-missing checksums.txt
 
 ### The key's first setup
 
-`release/minisign.pub` is a placeholder until gwag's key is bound;
-`make release` refuses it. gwag signs with dun's key (the org release
-key, which para also uses); the trusted comment tells the three apart,
-and gwag's proposers may sign only `gwag …` comments.
+gwag signs with dun's key, `0B8E69E68561D609` (the org release key,
+which para also uses); `release/minisign.pub` is its public key. The
+trusted comment tells the three apart, and gwag's proposers may sign
+only `gwag …` comments. The steps below bound it (2027-01-01); they are
+kept for a rebuild.
 
 ```
 printf 'WEBSIGN_URL=https://websign.iodesystems.com\nWEBSIGN_PRODUCT=gwag\n' >> .env.local
